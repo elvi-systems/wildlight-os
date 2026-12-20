@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from shutil import copyfile
 import os, select, subprocess, time
 
-base = 'dist/wildlight-0.0.10-x86_64'
+base = 'dist/wildlight-0.0.11-x86_64'
 
 @contextmanager
 def boot(disk,fmt,cd=False,trace=None,extra=()):
@@ -45,11 +45,11 @@ if __name__ == '__main__':
         for fmt in ['img','qcow2','vdi','vmdk','iso']:
             cd=fmt=='iso'
             driver='raw' if fmt in ['img','iso'] else fmt
-            copyfile('dist/wildlight-0.0.10-data.img' if cd else base+'.'+fmt,disk)
+            copyfile('dist/wildlight-0.0.11-data.img' if cd else base+'.'+fmt,disk)
             with boot(disk,driver,cd) as (run,banner):
                 assert b'IDE persistent' in banner,banner
                 run('ls /','/memory/')
-                run('cat /system/config.json','0.0.10')
+                run('cat /system/config.json','0.0.11')
                 save(run,'write /user/identity.md elvi')
                 save(run,'append /user/identity.md wildlight')
                 save(run,'write /tmp/session temporary')

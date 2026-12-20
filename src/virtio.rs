@@ -106,7 +106,22 @@ fn request(op: u32, lba: u16, sector: &mut Sector) -> bool {
     fence();
     wr(base + 0x50, 0);
     // Bound all waits. On timeout, quarantine this queue until reboot.
-    for _ in 0..2_000_000 {
+    // A spin count can expire before a busy host schedules the disk backend.
+    // Sample only once per 256 polls. No periodic timer or idle work.
+    let (start, hz): (u64, u64);
+    unsafe {
+        asm!("mrs {}, cntpct_el0","mrs {}, cntfrq_el0",out(reg) start,out(reg) hz,options(nostack))
+    }
+    let mut polls = 0u8;
+    loop {
+        polls = polls.wrapping_add(1);
+        if polls == 0 {
+            let now: u64;
+            unsafe { asm!("mrs {}, cntpct_el0",out(reg) now,options(nostack)) }
+            if now.wrapping_sub(start) >= hz {
+                break;
+            }
+        }
         if get16(USED + 2) == index.wrapping_add(1) {
             fence();
             let used = USED + 4 + (index as usize % N) * 8;

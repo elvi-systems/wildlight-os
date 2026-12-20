@@ -1,6 +1,6 @@
 """Boot actual distribution media with SeaBIOS and exercise COM1."""
 import pathlib, subprocess, select, os, time
-base = pathlib.Path('dist/wildlight-0.0.10-x86_64')
+base = pathlib.Path('dist/wildlight-0.0.11-x86_64')
 for fmt in ['iso','img','qcow2','vdi','vmdk']:
     image=str(base)+'.'+fmt
     args=['-cdrom',image,'-boot','d'] if fmt=='iso' else [

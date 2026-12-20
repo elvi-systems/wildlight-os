@@ -11,6 +11,7 @@ mod disk;
 mod elf;
 mod ipc;
 mod launch;
+mod modules;
 mod net;
 mod nic;
 mod pages;
@@ -39,7 +40,7 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.10                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.11                         ELVI");
     con.ink = 0x0700;
     // Both boards reserve 64 KiB outside the image and stack for one CPU.
     let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
@@ -58,7 +59,7 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.10"}"#),
+            ("/system/config.json", r#"{"version":"0.0.11"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -210,6 +211,61 @@ pub extern "C" fn start() -> ! {
             continue;
         }
         let cmd = core::str::from_utf8(&buf[..n]).unwrap().trim();
+        let mut path_buf = [0; 40];
+        let mut selected = None;
+        if let Some(args) = cmd.strip_prefix("module ") {
+            mem.cancel();
+            volume.cancel();
+            if args == "list" {
+                for &(id, version, _, _, code) in modules::ALL {
+                    let path = modules::path(id, &mut path_buf);
+                    line!("{} {} {}", id, version, modules::state(&volume, path, code))
+                }
+                continue;
+            }
+            let mut fields = args.splitn(3, ' ');
+            let verb = fields.next().unwrap();
+            let Some((id, version, grants, desc, code)) =
+                modules::find(fields.next().unwrap_or(""))
+            else {
+                line!("Unknown module");
+                continue;
+            };
+            let path = modules::path(id, &mut path_buf);
+            let state = modules::state(&volume, path, code);
+            let scope = fields.next().unwrap_or("");
+            match (verb, state) {
+                ("info", _) => {
+                    line!(
+                        "{} {} {}\n{}\ngrants {}\n{}",
+                        id,
+                        version,
+                        state,
+                        desc,
+                        grants,
+                        code
+                    );
+                    continue;
+                }
+                ("install", "available") | ("remove", "installed") if scope.is_empty() => {
+                    match volume.prepare(path, (verb == "install").then_some(code)) {
+                        Ok(()) => line!("{} {} [yes/cancel]", verb, path),
+                        Err(e) => line!("Rejected: {}", e),
+                    }
+                    continue;
+                }
+                ("run", "installed") if scope == grants => selected = Some((path, scope)),
+                ("run", "installed") => {
+                    line!("Denied grants");
+                    continue;
+                }
+                _ => {
+                    line!("Rejected: {}", state);
+                    continue;
+                }
+            }
+        }
+        let cmd = if selected.is_some() { "run" } else { cmd };
         match cmd {
             s if s == "socket"
                 || s.starts_with("socket ")
@@ -271,6 +327,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "help" => {
+                line!("module list | module info/install/remove/run ID [grants]");
                 line!("note TEXT | task TEXT | mark | yes | cancel | ls | clear | info | halt");
                 line!("tree | ls /DIR | cat /PATH | write or append /PATH TEXT | rm /PATH | df");
                 line!("mem | idle | audit | after MS TEXT | every MS TEXT | jobs | kill ID");
@@ -313,7 +370,8 @@ pub extern "C" fn start() -> ! {
                 mem.cancel();
                 volume.cancel();
                 let args = x[3..].trim();
-                let (path, scope) = args.split_once(' ').unwrap_or((args, ""));
+                let (path, scope) =
+                    selected.unwrap_or_else(|| args.split_once(' ').unwrap_or((args, "")));
                 if !agent::valid_name(path) {
                     line!("Agent: invalid name");
                     continue;
@@ -529,7 +587,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.10  {}  {} entries {}/16",
+                "Wildlight OS 0.0.11  {}  {} entries {}/16",
                 PORT,
                 mode,
                 mem.list().len()

@@ -46,9 +46,9 @@ def idle(version,seconds):
         return delta
 
 if '--compare' in sys.argv:
-    assert idle('0.0.9',5)==0
-assert idle('0.0.10',5)==0
-with machine('0.0.10') as (run,ticks):
+    assert idle('0.0.10',5)==0
+assert idle('0.0.11',5)==0
+with machine('0.0.11') as (run,ticks):
     run('idle','tickless')
     run('mem','10/16')
     run('after 0 invalid','Rejected')

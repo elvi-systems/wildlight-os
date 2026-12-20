@@ -1,0 +1,5 @@
+&[
+    ("bookmark", "1.0.0", "mark", "Propose a silent memory marker", "sys 5"),
+    ("status", "1.0.0", "read=/tmp/status show", "Read the latest short sensor status", "sys 1 /tmp/status\nsys 2"),
+    ("urgent", "1.0.0", "read=/tmp/inbox task", "Propose a task when the inbox contains URGENT", "sys 1 /tmp/inbox\nwhen URGENT\nsys 4"),
+]

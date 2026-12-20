@@ -1,11 +1,14 @@
+---
+title: Instructions and grants
+---
 # Agent ABI v1
 
 The trusted console launches a text program from exactly one file under
 /agents. The same syntax works with the RAM filesystem. Inspect it with
 **cat** before granting capabilities. The program starts with an empty text
 register. It has no address space, native instructions, shell or direct disk
-handle. Implementation is in [agent.rs](../src/agent.rs) and
-[syscalls.rs](../src/syscalls.rs).
+handle. Implementation is in [agent.rs](https://github.com/Nec0ti/wildlight-os/blob/main/src/agent.rs) and
+[syscalls.rs](https://github.com/Nec0ti/wildlight-os/blob/main/src/syscalls.rs).
 
 ## Calls and instructions
 

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{% if page.title == 'Türkçe' %}tr{% else %}en{% endif %}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title | escape }} · Wildlight OS</title>
+<link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
+</head>
+<body>
+<header><a class="brand" href="{{ '/' | relative_url }}"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 6l7 20 7-16 7 16 7-20M16 1v4" fill="none" stroke="currentColor" stroke-width="3"/></svg>Wildlight</a><span>OS / {{ site.version }}</span><a href="https://github.com/{{ site.github.repository_nwo }}/releases">Releases ↗</a></header>
+<div class="shell">
+<aside><button type="button" aria-expanded="false" aria-controls="menu">Browse guides ☰</button>
+<nav id="menu" aria-label="Guides">
+<input type="search" placeholder="Find a guide" aria-label="Filter guides">
+{% for section in site.data.nav %}<section><h2>{{section.group}}</h2>
+{% for link in section.links %}<a href="{{link[1] | relative_url}}"{% if page.url == link[1] %} aria-current="page"{% endif %}>{{link[0]}}</a>{% endfor %}
+</section>{% endfor %}</nav></aside>
+<main><div class="eyebrow">ELVI &nbsp; / &nbsp; {{page.title | escape}}</div>
+<article>{{ content }}</article>
+<footer><a href="https://github.com/{{site.github.repository_nwo}}/blob/main/docs/{{page.path}}">View source ↗</a><a href="#">Back to top ↑</a></footer>
+</main>
+<nav class="outline" aria-label="On this page"></nav>
+</div>
+<script>
+const btn=document.querySelector('button'), menu=document.querySelector('#menu');
+btn.onclick=()=>btn.setAttribute('aria-expanded',menu.classList.toggle('open'));
+menu.querySelector('input').oninput=e=>{
+ for(const a of menu.querySelectorAll('a'))a.hidden=!a.textContent.toLowerCase().includes(e.target.value.trim().toLowerCase());
+ for(const s of menu.querySelectorAll('section'))s.hidden=!s.querySelector('a:not([hidden])');
+};
+const toc=document.querySelector('.outline');
+for(const heading of document.querySelectorAll('article h2,article h3')){
+ if(!heading.id)continue;
+ const a=document.createElement('a'); a.textContent=heading.textContent; a.href='#'+heading.id; a.className=heading.localName;toc.append(a);
+}
+</script></body></html>

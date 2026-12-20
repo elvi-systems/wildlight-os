@@ -6,11 +6,11 @@ from shutil import copyfile
 from persistence import boot,save
 import os,select,subprocess,time,re
 
-prefix="dist/wildlight-0.0.11"
+prefix="dist/wildlight-0.1.0"
 @contextmanager
-def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=None,extra=()):
+def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=None,extra=(),ram=16):
     options=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu',cpu,
-             '-m','16','-smp','1','-no-reboot','-display','none',*(extra or ['-nic','none']),
+             '-m',str(ram),'-smp','1','-no-reboot','-display','none',*(extra or ['-nic','none']),
              '-monitor','none','-serial','stdio','-kernel',kernel or prefix+'-aarch64.'+ext]
     if disk:
         options+=['-global','virtio-mmio.force-legacy=false','-drive',
@@ -33,7 +33,7 @@ def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=No
         assert expected in text,(line,expected,text)
         return text
     try:
-        yield cmd,cmd('','0.0.11')
+        yield cmd,cmd('','0.1.0')
     finally:
         p.kill()
         p.wait()
@@ -50,7 +50,7 @@ if __name__=='__main__':
             run('yes','Nothing pending')
             run('run /agents/demo task','yes/cancel')
             run('cancel','Cancelled')
-            run('mem','10/16')
+            run('mem','9/15')
             run('after 150 hello','Queued 1')
             time.sleep(.45)
             run('jobs','[job 1] hello')
@@ -58,7 +58,7 @@ if __name__=='__main__':
             time.sleep(.65)
             log=run('kill 2','Stopped 2')
             assert log.count('[job 2] pulse')>=2,log
-            run('mem','10/16')
+            run('mem','9/15')
             before=timer(run)
             time.sleep(5)
             assert timer(run)==before

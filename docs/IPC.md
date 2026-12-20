@@ -1,3 +1,6 @@
+---
+title: Process messages
+---
 # Relay · synchronous IPC
 
 The operator creates up to four resident workers with `spawn echo` or
@@ -27,8 +30,8 @@ The code page is shared, read-only and executable. The private page is
 writable and non-executable. The kernel revokes its user mapping and
 invalidates translations on return. The privileged identity map remains
 supervisor-only. Stackless workers cannot choose a syscall or destination.
-They return through INT 128 or SVC 0. The timer can interrupt user execution. The page pool uses 10 of 16 pages before spawning,
-14 with four workers and 15 with the scheduler active too.
+They return through INT 128 or SVC 0. The timer can interrupt user execution. The page pool uses 9 of 15 pages before spawning,
+13 with four workers and 14 with the scheduler active too.
 
 | Port | User code | User data | Additional fixed storage outside the pool |
 |---|---|---|---|

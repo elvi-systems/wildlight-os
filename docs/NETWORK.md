@@ -1,3 +1,6 @@
+---
+title: VirtIO networking
+---
 # Signal · VirtIO networking
 
 Use one VM at a time with the commands below. They forward only host
@@ -11,7 +14,7 @@ x86-64, legacy BIOS, PCI I/O with INTx. The snapshot discards guest writes.
 
 ```sh
 qemu-system-x86_64 -m 16 -nographic \
-  -drive file=wildlight-0.0.11-x86_64.img,format=raw,if=ide,snapshot=on \
+  -drive file=wildlight-0.1.0-x86_64.img,format=raw,if=ide,snapshot=on \
   -netdev user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:18080-:8080 \
   -device virtio-net-pci,disable-modern=on,romfile=,netdev=n
 ```
@@ -20,7 +23,7 @@ ARM64, QEMU virt, GICv2, modern MMIO. This example runs in RAM.
 
 ```sh
 qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a53 -m 16 -nographic \
-  -kernel wildlight-0.0.11-aarch64.elf -global virtio-mmio.force-legacy=false \
+  -kernel wildlight-0.1.0-aarch64.elf -global virtio-mmio.force-legacy=false \
   -netdev user,id=n,restrict=on,hostfwd=tcp:127.0.0.1:18080-:8080 \
   -device virtio-net-device,netdev=n
 ```

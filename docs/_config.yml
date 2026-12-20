@@ -1,0 +1,12 @@
+title: Wildlight
+baseurl: /wildlight-os
+version: 0.1.0
+markdown: kramdown
+plugins:
+  - jekyll-relative-links
+exclude: [RELEASE.md]
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default

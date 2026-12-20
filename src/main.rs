@@ -9,6 +9,7 @@ mod disk;
 #[path = "virtio.rs"]
 mod disk;
 mod elf;
+mod invoke;
 mod ipc;
 mod launch;
 mod modules;
@@ -40,12 +41,13 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.11                         ELVI");
+    line!("  W I L D L I G H T    /    0.1.0                         ELVI");
     con.ink = 0x0700;
-    // Both boards reserve 64 KiB outside the image and stack for one CPU.
+    // Both boards reserve 60 KiB outside the image and stack for one CPU.
     let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
-    let mut mem = pool.own(Memory::new()).unwrap();
-    let mut volume = pool.own(fs::Fs::new()).unwrap();
+    // Co-locate the two lifetime-long allocations, sharing the FS tail page.
+    let mut resident = pool.own((Memory::new(), fs::Fs::new())).unwrap();
+    let (mem, volume) = &mut *resident;
     let mut queue: Option<pages::Owned<Queue>> = None;
     let mut runtime = None;
     let mut watchdog = budget::Watchdog::default();
@@ -59,7 +61,7 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.11"}"#),
+            ("/system/config.json", r#"{"version":"0.1.0"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -211,6 +213,32 @@ pub extern "C" fn start() -> ! {
             continue;
         }
         let cmd = core::str::from_utf8(&buf[..n]).unwrap().trim();
+        if let Some(raw) = cmd.strip_prefix("invoke ") {
+            volume.cancel();
+            mem.cancel();
+            let (id, args) = raw.split_once(' ').unwrap_or(("", ""));
+            let id = id.parse::<u32>().unwrap_or(0);
+            let mut reply = [0; 194];
+            let result = if id == 0 {
+                Err("syntax")
+            } else {
+                invoke::parse(args, volume).and_then(|(program, scope, event)| {
+                    let mut page = pool.own([0; 4096]).ok_or("busy")?;
+                    launch::run(
+                        &mut watchdog,
+                        &mut runtime,
+                        &mut page,
+                        program,
+                        scope,
+                        |_| Some(event),
+                        &mut reply,
+                    )
+                    .map_err(|_| "execution")
+                })
+            };
+            invoke::emit(&mut con, id, result);
+            continue;
+        }
         let mut path_buf = [0; 40];
         let mut selected = None;
         if let Some(args) = cmd.strip_prefix("module ") {
@@ -219,7 +247,7 @@ pub extern "C" fn start() -> ! {
             if args == "list" {
                 for &(id, version, _, _, code) in modules::ALL {
                     let path = modules::path(id, &mut path_buf);
-                    line!("{} {} {}", id, version, modules::state(&volume, path, code))
+                    line!("{} {} {}", id, version, modules::state(volume, path, code))
                 }
                 continue;
             }
@@ -232,7 +260,7 @@ pub extern "C" fn start() -> ! {
                 continue;
             };
             let path = modules::path(id, &mut path_buf);
-            let state = modules::state(&volume, path, code);
+            let state = modules::state(volume, path, code);
             let scope = fields.next().unwrap_or("");
             match (verb, state) {
                 ("info", _) => {
@@ -327,6 +355,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "help" => {
+                line!("invoke ID NAME GRANTS|EVENT");
                 line!("module list | module info/install/remove/run ID [grants]");
                 line!("note TEXT | task TEXT | mark | yes | cancel | ls | clear | info | halt");
                 line!("tree | ls /DIR | cat /PATH | write or append /PATH TEXT | rm /PATH | df");
@@ -354,7 +383,7 @@ pub extern "C" fn start() -> ! {
             x if x == "batch" || x.starts_with("batch ") => {
                 mem.cancel();
                 volume.cancel();
-                match slices::Batch::load(x[5..].trim(), &volume, &pool, &mut runtime) {
+                match slices::Batch::load(x[5..].trim(), volume, &pool, &mut runtime) {
                     Ok(b) => batch = b,
                     Err(e) => line!("Batch rejected: {}", e),
                 }
@@ -587,7 +616,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.11  {}  {} entries {}/16",
+                "Wildlight OS 0.1.0  {}  {} entries {}/16",
                 PORT,
                 mode,
                 mem.list().len()

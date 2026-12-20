@@ -11,7 +11,7 @@ def exercise(run):
     run('run /agents/demo', 'permission denied')
     run('run /agents/demo task', 'yes/cancel')
     run('cancel', 'Cancelled')
-    run('mem', '10/16')
+    run('mem', '9/15')
     save(run, 'write /user/preferences.md focus')
     run('run /agents/focus read=/user/preferences.md show', 'silent mode')
     run('run /agents/focus read=/user/identity.md show', 'path denied')
@@ -30,11 +30,11 @@ def exercise(run):
         run('run /agents/demo task', 'yes/cancel')
         run('cancel', 'Cancelled')
         run('send 1 ping','PING')
-    run('mem','peak 16')
+    run('mem','peak 15')
     run('kill 1','Stopped 1')
     for i in range(4):
         run(f'stop {i+1}','Stopped process')
-    run('mem','10/16')
+    run('mem','9/15')
     run('idle','tickless')
 
 
@@ -63,7 +63,7 @@ with TemporaryDirectory() as tmp:
         with (boot(disk,'raw') if x86 else arm(disk,cpu=cpu,kernel=str(kernel))) as (run,_):
             run('run /agents/demo task','invalid runtime ELF')
             run('yes','Nothing pending')
-            run('mem','10/16')
+            run('mem','9/15')
             run('spawn upper','Spawned 1')
             run('send 1 ok','OK')
         assert before==disk.read_bytes()

@@ -7,7 +7,7 @@ use core::{
     ptr,
 };
 pub const PAGE: usize = 4096;
-pub const COUNT: usize = 16;
+pub const COUNT: usize = 15;
 #[repr(align(4096))]
 pub struct Region(pub [mem::MaybeUninit<u8>; PAGE * COUNT]);
 
@@ -42,7 +42,7 @@ impl<'a> Pool<'a> {
         if n == 0 || n > COUNT || mem::align_of::<T>() > PAGE {
             return None;
         }
-        let bits = u16::MAX >> (COUNT - n);
+        let bits = u16::MAX >> (16 - n);
         let busy = self.taken.get();
         let start = (0..=COUNT - n).find(|&i| busy & (bits << i) == 0)?;
         let mask = bits << start;
@@ -89,7 +89,7 @@ mod tests {
         let first = pool.own([1u8; PAGE + 1]).unwrap();
         assert_eq!(pool.used(), 2);
         let ptr = first.ptr as usize;
-        let tail = pool.own([2u8; 14 * PAGE]).unwrap();
+        let tail = pool.own([2u8; (COUNT - 2) * PAGE]).unwrap();
         assert!(pool.own(4u8).is_none());
         drop(first);
         let reused = pool.own([3u8; PAGE + 1]).unwrap();
@@ -98,7 +98,7 @@ mod tests {
         assert_eq!(tail[0], 2);
         drop((tail, reused));
         assert_eq!(pool.used(), 0);
-        assert_eq!(pool.peak(), 16);
+        assert_eq!(pool.peak(), COUNT as u32);
         assert!(pool.own([0u8; PAGE * COUNT]).is_some());
     }
     #[test]

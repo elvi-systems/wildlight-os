@@ -1,3 +1,6 @@
+---
+title: Persistent storage
+---
 # Wildlight FS v1
 
 Fixed 512-byte sectors. x86 uses ATA PIO on the primary IDE master.

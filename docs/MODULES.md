@@ -1,3 +1,6 @@
+---
+title: Module manager
+---
 # Agent modules
 
 Use a disposable guest. A fresh image includes an offline catalog.

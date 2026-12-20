@@ -19,12 +19,12 @@ def check(run):
     run('batch task /agents/demo','use batch show')
     run('batch show /agents/demo','permission denied')
     run('yes','Nothing pending')
-    run('mem','10/16')
+    run('mem','9/15')
     text=run('batch show spin resume /agents/ok resume','watchdog stopped')
     assert re.findall(r'\[lane (\d)\]',text)==list('1234'+'124'+'124'+'1'),text
     assert text.count('resumed')==2 and '[lane 3] other job' in text,text
     run('watchdog','preemptions=8 stops=1')
-    run('mem','10/16')
+    run('mem','9/15')
     run('after 100 heartbeat','Queued 1')
     text=run('batch show spin spin /agents/ok','watchdog stopped')
     assert text.count('watchdog stopped')==2,text
@@ -34,14 +34,14 @@ def check(run):
     for i in range(4):
         run('spawn upper',f'Spawned {i+1}')
     run('batch show spin spin spin','no page')
-    run('mem','14/16')
+    run('mem','13/15')
     run('batch show resume /agents/ok','resumed')
     run('send 1 alive','ALIVE')
     for i in range(4):
         run(f'stop {i+1}','Stopped process')
     run('run /agents/demo task','yes/cancel')
     run('cancel','Cancelled')
-    run('mem','10/16')
+    run('mem','9/15')
     def counter():
         return re.search(r'timer=(\d+)',run('idle','tickless'))[1]
     before=counter()

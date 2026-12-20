@@ -51,7 +51,7 @@ def check(run,port):
     run('net on','VirtIO 10.0.2.15')
     transfer(port,b'restarted')
     run('net off','Network off')
-    run('mem','10/16')
+    run('mem','9/15')
     print(total+20,'bytes, reconnect, disk, idle delta=0',before,flush=True)
 
 

@@ -219,7 +219,7 @@ global_asm!(
  b 3b
 5: strb wzr,[x2]
  b 3b
-6: ldr x2,=0x4012a000
+6: ldr x2,=0x40129000
  ldr w3,[x2]
  b 3b
 .ltorg

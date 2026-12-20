@@ -1,0 +1,23 @@
+- group: Start
+  links:
+    - [Overview, /]
+    - [First boot, /BOOT.html]
+    - [System requirements, /LIMITS.html]
+    - [Türkçe, /TR.html]
+- group: Build an agent
+  links:
+    - [Serial API, /API.html]
+    - [Module manager, /MODULES.html]
+    - [Publish a module, /CONTRIBUTE.html]
+    - [Instructions and grants, /AGENTS.html]
+- group: Kernel
+  links:
+    - [Memory and jobs, /RUNTIME.html]
+    - [Preemption, /PREEMPT.html]
+    - [ELF interpreter, /ELF.html]
+    - [Process messages, /IPC.html]
+- group: Devices
+  links:
+    - [Persistent storage, /FS.html]
+    - [VirtIO networking, /NETWORK.html]
+    - [Testing and recovery, /TEST.html]

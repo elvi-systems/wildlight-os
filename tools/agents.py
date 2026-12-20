@@ -24,7 +24,7 @@ with TemporaryDirectory() as folder:
         run('run /agents/focus read=/user/preferences.md show','Agent skipped')
         run('run /agents/../system/config.json','invalid name')
         run('run /agents/demo read=/system/permissions.json','invalid read scope')
-        run('mem','peak 11')
+        run('mem','peak 10')
     assert initial==disk.read_bytes(), 'denied or cancelled run changed the disk'
     print('No disk changes on denial, skip or cancel',flush=True)
     with boot(disk,'raw') as (run,_):
@@ -41,7 +41,7 @@ with TemporaryDirectory() as folder:
         save(run,'write /agents/local sys 5')
         save(run,'run /agents/local mark')
         save(run,'run /agents/demo task')
-        run('mem','peak 11')
+        run('mem','peak 10')
         run('idle','tickless')
     with boot(disk,'raw') as (run,_):
         response=run('ls','3 Task measure idle current')

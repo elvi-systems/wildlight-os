@@ -223,7 +223,7 @@ global_asm!(
  jmp 3b
 5: mov byte ptr [0x400000],0
  jmp 3b
-6: mov eax,[0x3c000]
+6: mov eax,[0x3b000]
  jmp 3b
 
 .text

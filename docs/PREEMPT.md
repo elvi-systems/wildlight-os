@@ -1,3 +1,6 @@
+---
+title: Preemption
+---
 # Pulse · User-mode preemption
 
 The single CPU runs up to four independent invocations in round-robin

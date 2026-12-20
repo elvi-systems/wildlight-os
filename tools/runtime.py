@@ -46,19 +46,19 @@ def idle(version,seconds):
         return delta
 
 if '--compare' in sys.argv:
-    assert idle('0.0.10',5)==0
-assert idle('0.0.11',5)==0
-with machine('0.0.11') as (run,ticks):
+    assert idle('0.0.11',5)==0
+assert idle('0.1.0',5)==0
+with machine('0.1.0') as (run,ticks):
     run('idle','tickless')
-    run('mem','10/16')
+    run('mem','9/15')
     run('after 0 invalid','Rejected')
     run('idle','tickless')
     run('audit','Queued 1')
     run('after 120 hello','Queued 2')
-    run('mem','11/16')
+    run('mem','10/15')
     run('jobs','#2')
     time.sleep(1.35)
-    reply=run('mem','10/16')
+    reply=run('mem','9/15')
     assert reply.index('[job 2] hello')<reply.index('audit OK'),reply
     run('every 150 pulse','Queued 3')
     time.sleep(.68)
@@ -66,14 +66,14 @@ with machine('0.0.11') as (run,ticks):
     assert reply.count('[job 3] pulse')>=2,reply
     run('jobs','No jobs')
     run('idle','tickless')
-    run('mem','peak 11')
+    run('mem','peak 10')
     for i in range(4,20):
         run('after 60000 pending',f'Queued {i}')
     run('every 50 excess','queue full')
-    run('mem','11/16')
+    run('mem','10/15')
     for i in range(4,20):
         run(f'kill {i}',f'Stopped {i}')
-    run('mem','10/16')
+    run('mem','9/15')
     n=ticks()
     time.sleep(1)
     assert ticks()==n

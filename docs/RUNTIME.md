@@ -5,7 +5,7 @@ title: Memory and jobs
 
 ## Managed memory
 
-[pages.rs](https://github.com/Nec0ti/wildlight-os/blob/main/src/pages.rs) owns a page-aligned 60 KiB arena at physical
+[pages.rs](https://github.com/elvi-systems/wildlight-os/blob/main/src/pages.rs) owns a page-aligned 60 KiB arena at physical
 0x32000..0x41000 on x86, between the boot payload and the stack. A linker assertion
 guards the lower boundary. First-fit allocation uses a 16-bit bitmap.
 Typed handles release contiguous 4 KiB pages on drop. There is no general
@@ -18,7 +18,7 @@ pool counters exclude code, stack, boot tables and devices.
 
 ## Cooperative dispatch
 
-[Scheduler](https://github.com/Nec0ti/wildlight-os/blob/main/src/scheduler.rs) uses a fixed array ordered at dispatch by
+[Scheduler](https://github.com/elvi-systems/wildlight-os/blob/main/src/scheduler.rs) uses a fixed array ordered at dispatch by
 deadline then ID. Jobs are bounded kernel operations, not processes or threads.
 The disk audit yields after four of the 60 nonvolatile slots. It checks the
 active copy against the mounted image and never repairs or writes sectors.

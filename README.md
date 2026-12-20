@@ -1,6 +1,6 @@
 # Wildlight OS
 
-**0.1.0 · Waypoint** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.1.0)
+**0.1.0 · Waypoint** | [Downloads](https://github.com/elvi-systems/wildlight-os/releases/tag/v0.1.0)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research.
 AArch64 QEMU virt and x86-64 legacy BIOS share the scheduler,
@@ -10,13 +10,13 @@ or ARM EL0. The [ELF64 loader](docs/ELF.md) loads a separately compiled
 Rust interpreter on first use. Scripts keep their existing syntax. The
 kernel checks returned effects and requires confirmation before saving.
 
-[Documentation](https://nec0ti.github.io/wildlight-os/) · [Controller API](docs/API.md) · [Tested requirements](docs/LIMITS.md)
+[Documentation](https://elvi-systems.github.io/wildlight-os/) · [Controller API](docs/API.md) · [Tested requirements](docs/LIMITS.md)
 
 0.1.0 runs bounded skills in QEMU with 2 MiB guest RAM. The trusted bridge supplies events and receives JSON proposals. No model inference or physical target support.
 
 ## Offline modules
 
-[Install and run a reviewed module](docs/MODULES.md) or [submit a skill](https://github.com/Nec0ti/wildlight-modules).
+[Install and run a reviewed module](docs/MODULES.md) or [submit a skill](https://github.com/elvi-systems/wildlight-modules).
 
 ## Try VirtIO networking
 

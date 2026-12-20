@@ -3,7 +3,7 @@ title: Publish a module
 ---
 # Submit a module
 
-Fork [wildlight-modules](https://github.com/Nec0ti/wildlight-modules) and add a single JSON manifest. This example proposes a note when a sensor reports a low battery.
+Fork [wildlight-modules](https://github.com/elvi-systems/wildlight-modules) and add a single JSON manifest. This example proposes a note when a sensor reports a low battery.
 
 ## modules/low-cell.json
 

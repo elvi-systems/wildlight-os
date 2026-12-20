@@ -5,12 +5,12 @@ title: ELF interpreter
 
 `run /agents/NAME` executes a text script in a separately linked Rust
 interpreter. The kernel embeds the matching **-agent.elf** verbatim.
-Both build scripts call [user/build.sh](https://github.com/Nec0ti/wildlight-os/blob/main/user/build.sh) first. No
+Both build scripts call [user/build.sh](https://github.com/elvi-systems/wildlight-os/blob/main/user/build.sh) first. No
 second disk, background service or manual installation is required.
 
 ## Loading contract
 
-On the first run with valid grants, [elf.rs](https://github.com/Nec0ti/wildlight-os/blob/main/src/elf.rs) checks the
+On the first run with valid grants, [elf.rs](https://github.com/elvi-systems/wildlight-os/blob/main/src/elf.rs) checks the
 ELF magic, little-endian ELF64 format, machine, ET_EXEC, header sizes,
 single program header at offset 64, exact RX flags, alignment, addresses,
 file bounds, segment size and entry range. ARM requires a full aligned
@@ -42,7 +42,7 @@ and translations invalidated. The cached code stays in privileged memory.
 | 1664–1679 | Stack overrun sentinel |
 | 1680–4095 | Downward growing stack |
 
-The [runtime](https://github.com/Nec0ti/wildlight-os/blob/main/user/runtime.rs) handles up to 16 lines and eight script
+The [runtime](https://github.com/elvi-systems/wildlight-os/blob/main/user/runtime.rs) handles up to 16 lines and eight script
 calls in one trip to user mode. Status 1 reports rejection, 2 skips and
 3 requests kernel review. The kernel copies the response, releases the
 page and uses its own grants to validate printable output and at most one

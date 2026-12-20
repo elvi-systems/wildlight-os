@@ -53,4 +53,4 @@ with boot(base+'.img','raw',extra=['-snapshot','-nic','none'],ram=2) as (run,_):
 PY
 ```
 
-See [the tested bridge](https://github.com/Nec0ti/wildlight-os/blob/main/tools/edge.py). Never concatenate an untrusted response into a second shell command.
+See [the tested bridge](https://github.com/elvi-systems/wildlight-os/blob/main/tools/edge.py). Never concatenate an untrusted response into a second shell command.

@@ -35,10 +35,10 @@ script matches the bundled version. General console commands remain trusted.
 
 ## Official catalog
 
-[Submit one JSON manifest](https://github.com/Nec0ti/wildlight-modules)
+[Submit one JSON manifest](https://github.com/elvi-systems/wildlight-modules)
 via PR. The maintainer reviews the steps, use case and minimal ordered grants
 before manual merge. GitHub main is the official list. Each kernel embeds a
-[reviewed snapshot](https://github.com/Nec0ti/wildlight-modules/tree/fc790fbf50cdbd9cb83f45a6ef371717cf82b514).
+[reviewed snapshot](https://github.com/elvi-systems/wildlight-modules/tree/fc790fbf50cdbd9cb83f45a6ef371717cf82b514).
 No online installer or background sync runs on the device.
 
 To reproduce from a checkout of the listed revision alongside the OS tree:

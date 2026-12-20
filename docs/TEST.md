@@ -3,7 +3,7 @@ title: Testing and recovery
 ---
 # Verification and recovery
 
-Use an x86-64 Linux host with Rust, GNU binutils, Bash, Python 3, QEMU system emulators, qemu-img, xorriso, ld.lld and llvm-objcopy. Match the Rust ARM target to the compiler. See [build notes](https://github.com/Nec0ti/wildlight-os#build-and-test).
+Use an x86-64 Linux host with Rust, GNU binutils, Bash, Python 3, QEMU system emulators, qemu-img, xorriso, ld.lld and llvm-objcopy. Match the Rust ARM target to the compiler. See [build notes](https://github.com/elvi-systems/wildlight-os#build-and-test).
 
 ## Build both targets
 

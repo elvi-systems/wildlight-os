@@ -3,7 +3,7 @@ title: First boot
 ---
 # First boot
 
-Install QEMU with the system emulator for your chosen guest. Download the files below from [the 0.1.0 release](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.1.0). Run the command in the download folder.
+Install QEMU with the system emulator for your chosen guest. Download the files below from [the 0.1.0 release](https://github.com/elvi-systems/wildlight-os/releases/tag/v0.1.0). Run the command in the download folder.
 
 ## x86-64
 

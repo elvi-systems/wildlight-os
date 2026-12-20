@@ -1,6 +1,6 @@
 # Wildlight OS
 
-**0.0.8 · Pulse** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.8) | [Türkçe](docs/TR.md)
+**0.0.9 · Signal** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.9) | [Türkçe](docs/TR.md)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research.
 AArch64 QEMU virt and x86-64 legacy BIOS share the scheduler,
@@ -9,6 +9,13 @@ is trusted. Both IPC workers and the `run` interpreter execute in x86 Ring 3
 or ARM EL0. The [ELF64 loader](docs/ELF.md) loads a separately compiled
 Rust interpreter on first use. Scripts keep their existing syntax. The
 kernel checks returned effects and requires confirmation before saving.
+
+## Try VirtIO networking
+
+Networking starts off. The [loopback demo](docs/NETWORK.md) connects a host
+TCP client to a single echo endpoint using a private QEMU user network.
+Use `net on`, `net` and `net off` from the guest console. The endpoint
+only echoes payload bytes. It cannot run commands or access agent files.
 
 ## See the watchdog in action
 
@@ -44,13 +51,13 @@ memory budget and limits of this single-core experiment.
 
 ## ARM64 boot and persistence
 
-Download **wildlight-0.0.8-aarch64.elf** and data.img. Make a working copy once. Never
+Download **wildlight-0.0.9-aarch64.elf** and data.img. Make a working copy once. Never
 attach the same writable disk to two running VMs.
 
 ```sh
-cp -n wildlight-0.0.8-data.img mine.img
+cp -n wildlight-0.0.9-data.img mine.img
 qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a53 -smp 1 -m 16 -nic none -nographic \
-  -kernel wildlight-0.0.8-aarch64.elf -global virtio-mmio.force-legacy=false \
+  -kernel wildlight-0.0.9-aarch64.elf -global virtio-mmio.force-legacy=false \
   -drive file=mine.img,format=raw,if=none,id=wl -device virtio-blk-device,drive=wl
 ```
 
@@ -59,8 +66,8 @@ Ctrl+A then X. Restart and check `ls`. The .bin also works with -kernel.
 Missing, read-only or unrecognized disks select **RAM only**.
 
 The port targets one EL1 CPU with a fixed board map, PL011 serial and
-GICv2. WFI waits for interrupts. A 50 ms one-shot covers timed jobs and user execution.
-VirtIO MMIO uses bounded polling during requests and flushes and reads
+GICv2. WFI waits for interrupts. A 50 ms one-shot covers timed jobs, active TCP sessions and user execution.
+VirtIO block I/O uses bounded polling during requests and flushes and reads
 back each write. On QEMU 11.1.2, both ARM images registered zero timer
 interrupts in five idle seconds after jobs stopped. No physical power
 measurements yet. The shared-volume test writes on Cortex-A53 and x86,
@@ -74,7 +81,7 @@ Use QEMU with 16 MiB RAM. Download the QCOW2 and **make a working copy once**.
 Start it with the second command on subsequent runs.
 
 ```sh
-cp -n wildlight-0.0.8-x86_64.qcow2 mine.qcow2
+cp -n wildlight-0.0.9-x86_64.qcow2 mine.qcow2
 qemu-system-x86_64 -m 16 -drive file=mine.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -82,8 +89,8 @@ For the ISO, attach the separate **data.img** as primary IDE master.
 The ISO on its own uses RAM. Keep the same working disk across restarts.
 
 ```sh
-cp -n wildlight-0.0.8-data.img mine.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.8-x86_64.iso \
+cp -n wildlight-0.0.9-data.img mine.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.9-x86_64.iso \
   -drive file=mine.img,format=raw,if=ide,index=0
 ```
 
@@ -203,6 +210,7 @@ python3 tools/persistence.py
 python3 -B tools/agents.py
 python3 -B tools/user.py
 python3 -B tools/preempt.py
+python3 -B tools/network.py
 python3 tools/smoke.py
 python3 tools/keyboard.py
 (cd dist && sha256sum -c SHA256SUMS)

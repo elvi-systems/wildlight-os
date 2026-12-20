@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p dist
-base=dist/wildlight-0.0.8-aarch64
+base=dist/wildlight-0.0.9-aarch64
 args=()
 if [[ -n ${ARM_SYSROOT:-} ]]; then args+=(--sysroot "$ARM_SYSROOT"); fi
 bash user/build.sh "$base" --target aarch64-unknown-none-softfloat "${args[@]}"
@@ -14,5 +14,5 @@ llvm-objcopy -O binary "$base.elf" "$base.bin"
 (
  cd dist
  if [[ -f SHA256SUMS ]]; then sed -i '/-aarch64/d' SHA256SUMS; fi
- sha256sum wildlight-0.0.8-aarch64-agent.elf wildlight-0.0.8-aarch64.{elf,bin} >> SHA256SUMS
+ sha256sum wildlight-0.0.9-aarch64-agent.elf wildlight-0.0.9-aarch64.{elf,bin} >> SHA256SUMS
 )

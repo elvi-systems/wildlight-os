@@ -5,17 +5,17 @@ from tempfile import TemporaryDirectory
 from shutil import copyfile
 import os, select, subprocess, time
 
-base = 'dist/wildlight-0.0.8-x86_64'
+base = 'dist/wildlight-0.0.9-x86_64'
 
 @contextmanager
-def boot(disk,fmt,cd=False,trace=None):
+def boot(disk,fmt,cd=False,trace=None,extra=()):
     args=['-cdrom',base+'.iso','-boot','d'] if cd else []
     if disk:
         args+=['-drive',f'file={disk},format={fmt},if=ide,index=0']
     if trace:
         args+=['-d','int','-D',str(trace)]
     p=subprocess.Popen(['qemu-system-x86_64','-m','16','-no-reboot','-monitor','none',
-                        '-display','none','-serial','stdio',*args],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+                        '-display','none','-serial','stdio',*args,*extra],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     def rpc(cmd,expect=''):
         if cmd:
             p.stdin.write(cmd.encode()+b'\r')
@@ -45,11 +45,11 @@ if __name__ == '__main__':
         for fmt in ['img','qcow2','vdi','vmdk','iso']:
             cd=fmt=='iso'
             driver='raw' if fmt in ['img','iso'] else fmt
-            copyfile('dist/wildlight-0.0.8-data.img' if cd else base+'.'+fmt,disk)
+            copyfile('dist/wildlight-0.0.9-data.img' if cd else base+'.'+fmt,disk)
             with boot(disk,driver,cd) as (run,banner):
                 assert b'IDE persistent' in banner,banner
                 run('ls /','/memory/')
-                run('cat /system/config.json','0.0.8')
+                run('cat /system/config.json','0.0.9')
                 save(run,'write /user/identity.md elvi')
                 save(run,'append /user/identity.md wildlight')
                 save(run,'write /tmp/session temporary')

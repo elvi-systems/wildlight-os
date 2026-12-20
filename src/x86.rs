@@ -47,7 +47,7 @@ pub(crate) fn init() {
     // Stop the inherited periodic BIOS clock. Only one-shot jobs arm PIT 0.
     out(0x43, 0x30);
     unsafe {
-        for i in 0..4 {
+        for i in 0..6 {
             write_volatile((0x5000 as *mut u64).add(i), 0)
         }
         for (irq, handler) in [
@@ -139,11 +139,11 @@ pub(crate) fn count(irq: usize) -> u64 {
 }
 pub(crate) fn park() {
     unsafe { write_volatile(0x5018 as *mut u8, 0) }
-    out(0x21, 0xed); // only PS/2 and COM1 while idle
+    out(0x21, input(0x21) | 1);
     out(0x43, 0x30);
 }
 pub(crate) fn enable_timer() {
-    out(0x21, 0xec);
+    out(0x21, input(0x21) & !1);
     // Consume an old edge from BIOS or a cancelled interval before
     // sampling the starting tick. IRQ0 has highest PIC priority.
     unsafe { asm!("sti; nop; nop; cli", options(nostack)) }
@@ -460,11 +460,12 @@ fn enter(
             enable_timer();
             arm()
         }
+        let mask = input(0x21);
         out(0x21, 0xfe);
         let resume = frame.resume;
         let result = enter_worker(kind, n, entry, frame, resume);
         frame.resume = usize::from(result == 2);
-        out(0x21, 0xec);
+        out(0x21, mask);
         if fresh {
             park()
         }

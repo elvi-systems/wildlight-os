@@ -1,27 +1,22 @@
-## Pulse · Preemptive multitasking and watchdog
+## Signal · VirtIO network and IPv4
 
-Up to four user-mode agents share a single CPU. The one-shot timer interrupts
-running code, saves its registers and rotates to the next ready lane. On
-the fourth interruption the watchdog stops that invocation.
+Network support is opt-in. Use **net on** to start the TCP echo service,
+**net** to inspect counters and **net off** to reset the adapter. The
+[local QEMU guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.9/docs/NETWORK.md)
+includes both guest commands and a Python client.
 
-```text
-batch show spin resume
-watchdog
-```
-
-The second lane resumes and finishes while the first is stuck. Replace
-the diagnostic names with script paths for display-only batches.
-Single runs and IPC handlers also receive a watchdog budget. The kernel
-remains non-preemptible. This watchdog cannot reset a stalled board.
-
-| Flat kernel | 0.0.7 | 0.0.8 |
+| Target | Flat kernel | Network DMA including rings |
 |---|---:|---:|
-| x86-64 | 47,560 B | 51,128 B |
-| ARM64 | 50,360 B | 54,544 B |
+| x86-64 legacy PCI | 57,080 B | 36 KiB |
+| ARM64 modern MMIO | 60,688 B | 12.5 KiB |
 
-33 unit tests and all seven boot formats passed. QEMU traces confirmed
-timer interrupts in user mode on x86-64, Cortex-A53 and Cortex-A72.
-All three recorded zero timer interrupts in five idle seconds after
-the test. Physical power consumption remains unmeasured.
+38 unit tests and seven boot formats passed. The loopback tests echoed
+149,013 bytes per CPU model on x86-64, Cortex-A53 and Cortex-A72.
+RX, TX, network IRQ and timer counts stayed unchanged over five idle
+seconds on each. Physical power consumption is unmeasured.
 
-[Scheduling guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.8/docs/PREEMPT.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.8/docs/TR.md)
+The experimental stack serves a single plaintext TCP connection and
+answers ARP and ICMP echo requests. Use isolated VMs only. There is
+no general socket API or network access for agents. FS v1 is unchanged.
+
+[Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.9/docs/TR.md)

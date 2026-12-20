@@ -6,11 +6,11 @@ from shutil import copyfile
 from persistence import boot,save
 import os,select,subprocess,time,re
 
-prefix="dist/wildlight-0.0.8"
+prefix="dist/wildlight-0.0.9"
 @contextmanager
-def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=None):
+def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=None,extra=()):
     options=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu',cpu,
-             '-m','16','-smp','1','-no-reboot','-display','none','-nic','none',
+             '-m','16','-smp','1','-no-reboot','-display','none',*(extra or ['-nic','none']),
              '-monitor','none','-serial','stdio','-kernel',kernel or prefix+'-aarch64.'+ext]
     if disk:
         options+=['-global','virtio-mmio.force-legacy=false','-drive',
@@ -33,7 +33,7 @@ def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=No
         assert expected in text,(line,expected,text)
         return text
     try:
-        yield cmd,cmd('','0.0.8')
+        yield cmd,cmd('','0.0.9')
     finally:
         p.kill()
         p.wait()

@@ -11,6 +11,8 @@ mod disk;
 mod elf;
 mod ipc;
 mod launch;
+mod net;
+mod nic;
 mod pages;
 mod scheduler;
 mod slices;
@@ -37,7 +39,7 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.8                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.9                         ELVI");
     con.ink = 0x0700;
     // Both boards reserve 64 KiB outside the image and stack for one CPU.
     let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
@@ -56,7 +58,7 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.8"}"#),
+            ("/system/config.json", r#"{"version":"0.0.9"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -88,6 +90,9 @@ pub extern "C" fn start() -> ! {
         "RAM only"
     };
     line!("  Wildlight FS 1  +  {}  +  type help", mode);
+    let mut nic: Option<nic::Nic> = None;
+    let mut network = net::Stack::new();
+    let mut frame = [0u8; 1514];
     let mut prev_cr = false;
     loop {
         con.ink = 0x0a00;
@@ -102,7 +107,9 @@ pub extern "C" fn start() -> ! {
             // Give pending IRQs a chance between input bytes even under load.
             service();
             let now = count(0);
-            if now != last_tick {
+            let timed = queue.is_some() || network.active();
+            let elapsed = now != last_tick;
+            if elapsed {
                 last_tick = now;
                 if let Some(q) = queue.as_mut() {
                     let mut redraw = false;
@@ -124,16 +131,40 @@ pub extern "C" fn start() -> ! {
                         }
                         line!("[job {}] {}", job.id, result);
                     }
-                    if q.list().next().is_some() {
-                        arm()
-                    } else {
+                    if q.list().next().is_none() {
                         queue = None;
-                        park();
                     }
                     if redraw && !batch.active() {
                         write!(con, "wl> {}", core::str::from_utf8(&buf[..n]).unwrap()).unwrap();
                     }
                 }
+            }
+            if let Some(dev) = nic.as_mut() {
+                if elapsed {
+                    if let Some(retry) = network.tick(now) {
+                        dev.send(retry)
+                    }
+                }
+                // Drain bounded bursts, then yield to the console and scheduler.
+                for _ in 0..4 {
+                    let Some(n) = dev.receive(&mut frame) else {
+                        break;
+                    };
+                    if let Some(len) = network.packet(dev.mac, &mut frame, n, now) {
+                        dev.send(&frame[..len])
+                    }
+                }
+            }
+            if queue.is_some() || network.active() {
+                if !timed {
+                    enable_timer();
+                    last_tick = count(0);
+                }
+                if !timed || elapsed {
+                    arm()
+                }
+            } else if timed {
+                park()
             }
             if batch.active() {
                 batch.step(&mut watchdog, runtime.as_ref().unwrap(), &mut con);
@@ -144,7 +175,9 @@ pub extern "C" fn start() -> ! {
             }
             let Some(b) = key() else {
                 // Each board preserves pending interrupts across the idle transition.
-                wait();
+                if !nic.as_ref().is_some_and(nic::Nic::ready) {
+                    wait();
+                }
                 continue;
             };
             let skip = prev_cr && b == 10;
@@ -185,6 +218,7 @@ pub extern "C" fn start() -> ! {
                 line!(
                     "ps | spawn echo/upper | stop PID | link FROM TO | unlink PID | send PID TEXT"
                 );
+                line!("net | net on | net off");
                 line!("watchdog | batch show /agents/NAME ... | diagnostics: spin resume");
                 line!("abi | run /agents/NAME [read=/path] [show] [note] [task] [mark]")
             }
@@ -282,6 +316,41 @@ pub extern "C" fn start() -> ! {
                 pool.peak(),
                 (pages::COUNT - pool.used() as usize) * 4
             ),
+            "net on" => {
+                if nic.is_none() {
+                    nic = nic::Nic::open()
+                }
+                if nic.is_some() {
+                    line!("VirtIO 10.0.2.15 TCP echo 8080")
+                } else {
+                    line!("No compatible VirtIO NIC")
+                }
+            }
+            "net off" => {
+                if let Some(dev) = nic.take() {
+                    dev.close()
+                }
+                if network.active() && queue.is_none() {
+                    park()
+                }
+                network = net::Stack::new();
+                line!("Network off")
+            }
+            "net" => {
+                if let Some(dev) = nic.as_ref() {
+                    line!(
+                        "10.0.2.15:8080 {} rx={} tx={} drop={} irq={}",
+                        network.state(),
+                        dev.received,
+                        dev.sent,
+                        dev.dropped,
+                        count(4)
+                    );
+                    line!("echo={} retries={}", network.bytes, network.retries_sent)
+                } else {
+                    line!("Network off")
+                }
+            }
             "watchdog" => line!(
                 "quantum={}ms limit={} preemptions={} stops={}",
                 scheduler::MS,
@@ -294,7 +363,7 @@ pub extern "C" fn start() -> ! {
                 count(0),
                 count(1),
                 count(2),
-                if queue.is_some() {
+                if queue.is_some() || network.active() {
                     "one-shot"
                 } else {
                     "tickless"
@@ -320,7 +389,9 @@ pub extern "C" fn start() -> ! {
                 if queue.as_mut().is_some_and(|q| q.remove(id)) {
                     if queue.as_ref().unwrap().list().next().is_none() {
                         queue = None;
-                        park();
+                        if !network.active() {
+                            park()
+                        }
                     }
                     line!("Stopped {}", id);
                 } else {
@@ -360,13 +431,14 @@ pub extern "C" fn start() -> ! {
                 }
                 // A running interval may already be nearly over. Round up
                 // one extra tick so an additional job never fires early.
-                if first {
+                let start_clock = first && !network.active();
+                if start_clock {
                     enable_timer();
                     last_tick = count(0);
                 }
                 match q.insert(
                     next_id,
-                    count(0) + u64::from(!first),
+                    count(0) + u64::from(!start_clock),
                     delay,
                     x.starts_with("every "),
                     msg.trim(),
@@ -375,7 +447,7 @@ pub extern "C" fn start() -> ! {
                         if x == "audit" {
                             q.audit(next_id);
                         }
-                        if first {
+                        if start_clock {
                             arm()
                         }
                         line!("Queued {}", next_id);
@@ -384,14 +456,16 @@ pub extern "C" fn start() -> ! {
                     Err(e) => {
                         if first {
                             queue = None;
-                            park();
+                            if !network.active() {
+                                park()
+                            }
                         }
                         line!("Rejected: {}", e)
                     }
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.8  {}  {} entries {}/16",
+                "Wildlight OS 0.0.9  {}  {} entries {}/16",
                 PORT,
                 mode,
                 mem.list().len()

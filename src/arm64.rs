@@ -64,7 +64,7 @@ fn barrier() {
 }
 pub fn init() {
     park();
-    for i in 0..3 {
+    for i in 0..5 {
         unsafe { write_volatile((0x40101000 as *mut u64).add(i), 0) }
     }
     wr(UART + 0x30, 0);
@@ -100,7 +100,15 @@ pub fn service() {
     if id == 33 {
         wr(UART + 0x44, 0x50)
     }
-    let i = if id == 30 { 0 } else { 1 };
+    let i = if id == 30 {
+        0
+    } else if (48..80).contains(&id) {
+        let b = 0xa000000 + 512 * (id as usize - 48);
+        wr(b + 0x64, rd(b + 0x60));
+        4
+    } else {
+        1
+    };
     unsafe { write_volatile((0x40101000 as *mut u64).add(i), count(i) + 1) }
     barrier();
     wr(CPU + 16, ack);
@@ -425,6 +433,7 @@ fn enter(
         let ctl: u64;
         asm!("mrs {},cntp_ctl_el0",out(reg)ctl);
         let fresh = ctl & 1 == 0;
+        wr(CPU + 4, 0xa0);
         wr(DIST + 0x184, 2);
         barrier();
         if fresh {
@@ -439,6 +448,7 @@ fn enter(
         if fresh {
             park()
         }
+        wr(CPU + 4, 0xff);
         wr(DIST + 0x104, 2);
         barrier();
         for i in 0..4 {

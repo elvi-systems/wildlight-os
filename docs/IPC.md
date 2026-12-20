@@ -39,8 +39,7 @@ bounded handlers. The page pool uses 10 of 16 pages before spawning,
 
 Only bundled handlers are supported. There is no arbitrary executable
 loader, preemption of user code, general exception recovery, or guarantee
-against side channels. Agent ABI 1 scripts still use the in-kernel
-interpreter. Do not use sensitive data.
+against side channels. Agent ABI 1 scripts use a separate [user ELF](ELF.md). Do not use sensitive data.
 
 ## Verification
 

@@ -174,54 +174,8 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 }
 
 // Minimal fallback routines for bare-metal sysroots without libc intrinsics.
-global_asm!(
-    r#"
-.text
-.weak memset
-memset:
- mov x3,x0
- cbz x2,2f
-1: strb w1,[x3],#1
- subs x2,x2,#1
- b.ne 1b
-2: ret
-.weak memmove
-memmove:
- cmp x0,x1
- b.ls memcpy
- cbz x2,2f
-1: sub x2,x2,#1
- ldrb w3,[x1,x2]
- strb w3,[x0,x2]
- cbnz x2,1b
-2: ret
-.weak memcpy
-memcpy:
- mov x3,x0
- cbz x2,2f
-1: ldrb w4,[x1],#1
- strb w4,[x3],#1
- subs x2,x2,#1
- b.ne 1b
-2: ret
-.weak memcmp
-.weak bcmp
-bcmp:
-memcmp:
- cbz x2,2f
-1: ldrb w3,[x0],#1
- ldrb w4,[x1],#1
- subs w5,w3,w4
- b.ne 3f
- subs x2,x2,#1
- b.ne 1b
-2: mov w5,wzr
-3: mov w0,w5
- ret
-"#
-);
 
-// EL0 sees only two pages at 0x80000000. The privileged identity map
+// EL0 sees one code image and a private page. The privileged identity map
 // stays at L1 entries 0 and 1. Use break-before-make on every handoff.
 global_asm!(
     r#"
@@ -270,11 +224,12 @@ enter_worker:
  stp x25,x26,[sp,#48]
  stp x27,x28,[sp,#64]
  stp x29,x30,[sp,#80]
- mov x2,#0x80000000
  msr elr_el1,x2
  mov x2,#0x3c0
  msr spsr_el1,x2
- msr sp_el0,xzr
+ mov x2,#0x80000000
+ add x2,x2,#8192
+ msr sp_el0,x2
  mov x2,xzr
  mov x3,xzr
  mov x4,xzr
@@ -324,7 +279,7 @@ user_vectors:
 "#
 );
 extern "C" {
-    fn enter_worker(kind: usize, len: usize) -> usize;
+    fn enter_worker(kind: usize, len: usize, entry: usize) -> usize;
     static worker_start: u8;
     static worker_end: u8;
     static user_vectors: u8;
@@ -332,7 +287,29 @@ extern "C" {
 unsafe fn invalidate() {
     asm!("dsb sy", "tlbi vmalle1", "dsb sy", "isb", options(nostack));
 }
+pub const USER_BASE: usize = 0x80002000;
+pub const MACHINE: u16 = 183;
 pub fn dispatch(page: &mut [u8; 4096], kind: usize, n: usize) -> bool {
+    enter(page, kind, n, None)
+}
+pub struct Installed {
+    entry: usize,
+}
+// The immutable image comes only from the kernel build. The reserved
+// physical range immediately follows the managed page arena.
+pub fn install(img: crate::elf::Image) -> Installed {
+    unsafe {
+        let code = 0x40130000 as *mut u8;
+        core::ptr::write_bytes(code, 0, crate::elf::CAP);
+        core::ptr::copy_nonoverlapping(img.code().as_ptr(), code, img.code().len());
+        asm!("dsb sy", "ic iallu", "dsb sy", "isb", options(nostack));
+    }
+    Installed { entry: img.entry() }
+}
+pub fn run_user(page: &mut [u8; 4096], image: &Installed) -> bool {
+    enter(page, USER_BASE - 4096, 1, Some(image))
+}
+fn enter(page: &mut [u8; 4096], kind: usize, n: usize, image: Option<&Installed>) -> bool {
     if n == 0 || n > 96 || page.as_ptr() as usize % 4096 != 0 {
         return false;
     }
@@ -350,15 +327,28 @@ pub fn dispatch(page: &mut [u8; 4096], kind: usize, n: usize) -> bool {
             core::ptr::write_bytes(code, 0, 4096);
             core::ptr::copy_nonoverlapping(src, code, size);
             asm!("dsb sy", "ic iallu", "dsb sy", "isb", options(nostack));
-            write_volatile(l3, 0x40104000u64 | 0x7c7 | (1 << 53));
+
             write_volatile(l1, l2 as u64 | 3);
             asm!("msr vbar_el1,{}",in(reg)core::ptr::addr_of!(user_vectors),options(nostack));
         }
+        let flags = 0x7c7 | (1u64 << 53);
+        let entry = if let Some(img) = image {
+            write_volatile(l3.add(2), 0x40130000 | flags);
+            write_volatile(l3.add(3), 0x40131000 | flags);
+            img.entry
+        } else {
+            write_volatile(l3, 0x40104000 | flags);
+            USER_BASE - 8192
+        };
         write_volatile(l3.add(1), page.as_mut_ptr() as u64 | 0x747 | (3 << 53));
         invalidate();
-        let result = enter_worker(kind, n);
-        write_volatile(l3.add(1), 0);
+        let result = enter_worker(kind, n, entry);
+        for i in 0..4 {
+            write_volatile(l3.add(i), 0);
+        }
         invalidate();
         result == 1
     }
 }
+
+global_asm!(include_str!("arm64-mem.S"));

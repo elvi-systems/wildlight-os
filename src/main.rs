@@ -7,7 +7,9 @@ mod disk;
 #[cfg(target_arch = "aarch64")]
 #[path = "virtio.rs"]
 mod disk;
+mod elf;
 mod ipc;
+mod launch;
 mod pages;
 mod scheduler;
 use scheduler::Queue;
@@ -33,13 +35,14 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.6                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.7                         ELVI");
     con.ink = 0x0700;
     // Both boards reserve 64 KiB outside the image and stack for one CPU.
     let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
     let mut mem = pool.own(Memory::new()).unwrap();
     let mut volume = pool.own(fs::Fs::new()).unwrap();
     let mut queue: Option<pages::Owned<Queue>> = None;
+    let mut runtime = None;
     let mut processes = ipc::Processes::new();
     let mut next_id = 1u32;
     let mut last_tick = 0;
@@ -49,7 +52,7 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.6"}"#),
+            ("/system/config.json", r#"{"version":"0.0.7"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -181,7 +184,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "abi" => {
-                line!("Agent ABI 1 | set TEXT | when TEXT | sys ID [PATH]");
+                line!("Agent ABI 1 | ELF user mode | set TEXT | when TEXT | sys ID [PATH]");
                 line!("1 read PATH | 2 show | 3 note | 4 task | 5 mark");
                 line!("Per run: 16 lines, 8 calls, 1 output, 1 proposal. Example:");
                 line!("run /agents/demo task");
@@ -200,9 +203,20 @@ pub extern "C" fn start() -> ! {
                     line!("Agent: not found");
                     continue;
                 };
-                let result = agent::Grants::parse(scope).and_then(|g| {
-                    agent::execute(fs::text(program), g, |name| volume.find(name).map(fs::text))
-                });
+                let Some(mut page) = pool.own([0u8; 4096]) else {
+                    line!("Agent rejected: no page");
+                    continue;
+                };
+                let mut reply = [0u8; 194];
+                let result = launch::run(
+                    &mut runtime,
+                    &mut page,
+                    fs::text(program),
+                    scope,
+                    |name| volume.find(name).map(fs::text),
+                    &mut reply,
+                );
+                drop(page);
                 match result {
                     Err(reason) => line!("Agent rejected: {}", reason),
                     Ok(None) => line!("Agent skipped"),
@@ -344,7 +358,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.6  {}  {} entries {}/16",
+                "Wildlight OS 0.0.7  {}  {} entries {}/16",
                 PORT,
                 mode,
                 mem.list().len()

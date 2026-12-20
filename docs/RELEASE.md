@@ -1,31 +1,24 @@
-## Relay · Process isolation and IPC
+## Passage · User-mode agents
 
-Built-in workers run in x86-64 Ring 3 and ARM64 EL0. Each uses one
-private 4 KiB data page and shares a read-only executable page.
-Four workers can stay resident. Delivery is synchronous, with a
-96-byte limit and no periodic wake-up.
+Agent scripts now execute through a Rust ELF64 interpreter in x86 Ring 3
+and ARM EL0. Existing commands and FS v1 volumes remain compatible.
+The kernel checks returned requests before presenting a confirmation.
 
-```text
-spawn echo
-spawn upper
-link 1 2
-send 1 hello
-```
-
-The second worker prints HELLO. Inspect routes with `ps`.
-
-| Flat image | 0.0.5 | 0.0.6 |
+| Target | Boot kernel including interpreter | Embedded agent ELF |
 |---|---:|---:|
-| x86-64 | 35,840 B | 41,288 B |
-| ARM64 | 35,760 B | 42,168 B |
+| x86-64 | 47,560 B | 6,048 B |
+| AArch64 | 50,360 B | 6,320 B |
 
-24 unit tests passed. QEMU traces confirmed access faults on x86-64,
-Cortex-A53 and Cortex-A72. All seven boot formats passed. Four idle
-workers produced zero timer interrupts in five seconds on each CPU.
-Physical power draw remains unmeasured.
+Code loads once into an 8 KiB reserved cache. Each invocation borrows one
+4 KiB page. No periodic task is added. All three emulated CPUs recorded
+zero timer interrupts during five idle seconds. Physical power is unmeasured.
 
-Only built-in workers use hardware isolation. Agent scripts still run in
-the kernel interpreter. No arbitrary native binaries or preemptive processes.
-FS v1 is unchanged. Back up your data volume before booting.
+31 unit tests and seven boot formats passed. QEMU traces confirmed user-mode
+returns on x86-64, Cortex-A53 and Cortex-A72. All rejected an altered RWX
+segment and kept the disk unchanged.
 
-[IPC details](https://github.com/Nec0ti/wildlight-os/blob/v0.0.6/docs/IPC.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.6/docs/TR.md)
+Boot the usual images. The two **-agent.elf** files are inspection copies.
+Only the bundled runtime is loaded. User-supplied native binaries and
+preemption remain outside this release.
+
+[ELF guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.7/docs/ELF.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.7/docs/TR.md)

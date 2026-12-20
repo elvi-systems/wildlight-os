@@ -59,8 +59,9 @@ The latter prints a suggestion only if the file contains focus.
 
 ## Boundaries
 
-This ABI dispatches interpreted system calls inside the Rust kernel. There
-is no ring transition, per-process MMU, signed agent identity or user login.
+The [user-mode interpreter](ELF.md) handles the five script calls.
+The kernel copies an explicitly granted read into a private page and
+checks the returned effects. There is no signed agent identity or login.
 Anyone with console access can edit files and issue grants. The framebuffer,
 serial console and disk are trusted. Do not grant a read if its content or
 the outcome of a condition must stay secret from the operator. Output can

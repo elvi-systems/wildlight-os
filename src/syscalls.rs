@@ -18,7 +18,7 @@ pub struct Effects<'a> {
 
 #[derive(Default)]
 pub struct Grants<'a> {
-    read: Option<&'a str>,
+    pub(crate) read: Option<&'a str>,
     allowed: u8,
 }
 fn file(path: &str) -> bool {
@@ -135,5 +135,67 @@ impl<'a, F: Fn(&str) -> Option<&'a str>> Broker<'a, F> {
             }
         }
         Ok(reg)
+    }
+}
+
+pub fn field(raw: &[u8]) -> Result<&str> {
+    let n = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+    if !raw[..n].iter().all(|b| matches!(b, 32..=126)) || raw[n..].iter().any(|&b| b != 0) {
+        return Err("invalid reply");
+    }
+    core::str::from_utf8(&raw[..n]).map_err(|_| "invalid reply")
+}
+// The kernel alone decides which effects are accepted. User memory never
+// supplies a pointer or a grant. Reject the whole reply on any failed check.
+pub fn validate<'a>(reply: &'a [u8; 194], grants: Grants<'a>) -> Result<Option<Effects<'a>>> {
+    let mut gate = Broker::new(grants, |_| None);
+    let show = field(&reply[2..98])?;
+    let body = field(&reply[98..])?;
+    if !show.is_empty() {
+        gate.call(2, "", show)?;
+    }
+    match reply[1] {
+        0 if body.is_empty() => {}
+        3 | 4 => {
+            gate.call(reply[1], "", body)?;
+        }
+        5 if body.is_empty() => {
+            gate.call(5, "", "")?;
+        }
+        _ => return Err("invalid reply"),
+    }
+    Ok(Some(gate.finish()))
+}
+#[cfg(test)]
+mod gate_tests {
+    use super::*;
+    #[test]
+    fn independent_recheck() {
+        let mut r = [0; 194];
+        r[1] = 4;
+        r[2] = b'x';
+        r[98] = b'y';
+        for grant in ["", "show", "task", "show note"] {
+            assert_eq!(
+                validate(&r, Grants::parse(grant).unwrap()),
+                Err("permission denied")
+            );
+        }
+        let f = validate(&r, Grants::parse("show task").unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(f.output, Some("x"));
+        assert_eq!(f.proposal, Some(Intent::Task("y")));
+    }
+    #[test]
+    fn reject_malformed_response() {
+        for id in [0, 1, 2, 5, 6, 255] {
+            let mut r = [0; 194];
+            r[1] = id;
+            r[98] = b'x';
+            assert!(validate(&r, Grants::parse("mark show").unwrap()).is_err());
+        }
+        assert!(field(b"hello\0other").is_err());
+        assert!(field(b"hello\n").is_err());
     }
 }

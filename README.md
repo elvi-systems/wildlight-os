@@ -1,12 +1,14 @@
 # Wildlight OS
 
-**0.0.6 · Relay** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.6) | [Türkçe](docs/TR.md)
+**0.0.7 · Passage** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.7) | [Türkçe](docs/TR.md)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research.
 AArch64 QEMU virt and x86-64 legacy BIOS share the scheduler,
 [Agent ABI v1](docs/AGENTS.md) and v1 disk format. The console operator
-is trusted. Built-in message workers now run in x86 Ring 3 or ARM EL0.
-The original `run` interpreter still executes inside the kernel.
+is trusted. Both IPC workers and the `run` interpreter execute in x86 Ring 3
+or ARM EL0. The [ELF64 loader](docs/ELF.md) loads a separately compiled
+Rust interpreter on first use. Scripts keep their existing syntax. The
+kernel checks returned effects and requires confirmation before saving.
 
 ## Try two isolated processes
 
@@ -27,13 +29,13 @@ memory budget and limits of this single-core experiment.
 
 ## ARM64 boot and persistence
 
-Download the ARM64 ELF and data.img. Make a working copy once. Never
+Download **wildlight-0.0.7-aarch64.elf** and data.img. Make a working copy once. Never
 attach the same writable disk to two running VMs.
 
 ```sh
-cp -n wildlight-0.0.6-data.img mine.img
+cp -n wildlight-0.0.7-data.img mine.img
 qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a53 -smp 1 -m 16 -nic none -nographic \
-  -kernel wildlight-0.0.6-aarch64.elf -global virtio-mmio.force-legacy=false \
+  -kernel wildlight-0.0.7-aarch64.elf -global virtio-mmio.force-legacy=false \
   -drive file=mine.img,format=raw,if=none,id=wl -device virtio-blk-device,drive=wl
 ```
 
@@ -57,7 +59,7 @@ Use QEMU with 16 MiB RAM. Download the QCOW2 and **make a working copy once**.
 Start it with the second command on subsequent runs.
 
 ```sh
-cp -n wildlight-0.0.6-x86_64.qcow2 mine.qcow2
+cp -n wildlight-0.0.7-x86_64.qcow2 mine.qcow2
 qemu-system-x86_64 -m 16 -drive file=mine.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -65,8 +67,8 @@ For the ISO, attach the separate **data.img** as primary IDE master.
 The ISO on its own uses RAM. Keep the same working disk across restarts.
 
 ```sh
-cp -n wildlight-0.0.6-data.img mine.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.6-x86_64.iso \
+cp -n wildlight-0.0.7-data.img mine.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.7-x86_64.iso \
   -drive file=mine.img,format=raw,if=ide,index=0
 ```
 
@@ -83,6 +85,7 @@ Release checksums apply to pristine files only.
 | data.img | Empty seeded data volume for ISO or ARM boot, not bootable alone |
 | aarch64.elf, aarch64.bin | Direct boot on QEMU virt |
 | x86_64.elf, x86_64.bin | Kernel development files requiring the loader |
+| *-agent.elf | Bundled user interpreter for inspection. Already inside each kernel. |
 | SHA256SUMS | Run sha256sum -c --ignore-missing SHA256SUMS before use |
 
 Append `-display none -serial stdio` for COM1. Exit serial QEMU with Ctrl+A then X.
@@ -183,6 +186,7 @@ tools/units.sh
 python3 tools/runtime.py
 python3 tools/persistence.py
 python3 -B tools/agents.py
+python3 -B tools/user.py
 python3 tools/smoke.py
 python3 tools/keyboard.py
 (cd dist && sha256sum -c SHA256SUMS)

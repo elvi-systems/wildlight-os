@@ -22,20 +22,6 @@ eoi:
  out 0x20,al
  pop rax
  iretq
-.global memcpy
-memcpy:
- mov rax,rdi
- mov rcx,rdx
- rep movsb
- ret
-.global memset
-memset:
- mov r8,rdi
- mov rcx,rdx
- mov eax,esi
- rep stosb
- mov rax,r8
- ret
 "#
 );
 extern "C" {
@@ -189,29 +175,6 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     out(0x3f8, b'!');
     stop()
 }
-global_asm!(
-    r#"
-.global bcmp
-bcmp:
- xor eax,eax
- mov rcx,rdx
- repe cmpsb
- setne al
- ret
-.global memmove
-memmove:
- cmp rdi,rsi
- jbe memcpy
- mov rax,rdi
- mov rcx,rdx
- lea rdi,[rdi+rdx-1]
- lea rsi,[rsi+rdx-1]
- std
- rep movsb
- cld
- ret
-"#
-);
 
 pub const ARENA: usize = 0x20000;
 pub const STORAGE: &str = "IDE persistent";
@@ -269,10 +232,10 @@ enter_worker:
  push r15
  mov [0x6104],rsp
  push 0x1b
- push 0x402000
+ push 0x401ff8
  push 2
  push 0x23
- push 0x400000
+ push rdx
  xor eax,eax
  xor ebx,ebx
  xor ecx,ecx
@@ -316,7 +279,7 @@ worker_fault:
 "#
 );
 extern "C" {
-    fn enter_worker(kind: usize, len: usize) -> usize;
+    fn enter_worker(kind: usize, len: usize, entry: usize) -> usize;
     fn worker_done();
     fn worker_fault();
     static worker_start: u8;
@@ -360,10 +323,30 @@ unsafe fn user_init() {
     core::ptr::write_bytes(code, 0, 4096);
     core::ptr::copy_nonoverlapping(src, code, size);
 
-    write_volatile(0x9000 as *mut u64, 0xa000u64 | 5);
     asm!("rdmsr","or eax,0x800","wrmsr","mov rax,cr3","mov cr3,rax",in("ecx")0xc0000080u32,out("eax")_,out("edx")_,options(nostack));
 }
+pub const USER_BASE: usize = 0x402000;
+pub const MACHINE: u16 = 62;
 pub fn dispatch(page: &mut [u8; 4096], kind: usize, n: usize) -> bool {
+    enter(page, kind, n, None)
+}
+pub struct Installed {
+    entry: usize,
+}
+// The immutable image comes only from the kernel build. The reserved
+// physical range immediately follows the managed page arena.
+pub fn install(img: crate::elf::Image) -> Installed {
+    unsafe {
+        let code = 0x30000 as *mut u8;
+        core::ptr::write_bytes(code, 0, crate::elf::CAP);
+        core::ptr::copy_nonoverlapping(img.code().as_ptr(), code, img.code().len());
+    }
+    Installed { entry: img.entry() }
+}
+pub fn run_user(page: &mut [u8; 4096], image: &Installed) -> bool {
+    enter(page, USER_BASE - 4096, 1, Some(image))
+}
+fn enter(page: &mut [u8; 4096], kind: usize, n: usize, image: Option<&Installed>) -> bool {
     unsafe {
         if n == 0
             || n > 96
@@ -375,12 +358,25 @@ pub fn dispatch(page: &mut [u8; 4096], kind: usize, n: usize) -> bool {
         if read_volatile(0x3010 as *const u64) == 0 {
             user_init()
         }
-        let pte = 0x9008 as *mut u64;
+        let pt = 0x9000 as *mut u64;
+        let entry = if let Some(img) = image {
+            write_volatile(pt.add(2), 0x30005);
+            write_volatile(pt.add(3), 0x31005);
+            img.entry
+        } else {
+            write_volatile(pt, 0xa005);
+            USER_BASE - 8192
+        };
+        let pte = pt.add(1);
         write_volatile(pte, page.as_mut_ptr() as u64 | 7 | (1 << 63));
-        asm!("invlpg [0x401000]", options(nostack));
-        let result = enter_worker(kind, n);
-        write_volatile(pte, 0);
-        asm!("invlpg [0x401000]", options(nostack));
+        asm!("mov rax,cr3","mov cr3,rax",out("rax")_,options(nostack));
+        let result = enter_worker(kind, n, entry);
+        for i in 0..4 {
+            write_volatile(pt.add(i), 0);
+        }
+        asm!("mov rax,cr3","mov cr3,rax",out("rax")_,options(nostack));
         result == 1
     }
 }
+
+global_asm!(include_str!("x86-mem.S"));

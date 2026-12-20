@@ -3,7 +3,10 @@
 #![forbid(unsafe_code)]
 #[path = "syscalls.rs"]
 mod syscalls;
+#[cfg(any(test, wild_runtime))]
 use syscalls::Broker;
+#[cfg(not(wild_runtime))]
+pub use syscalls::{field, validate};
 pub use syscalls::{Effects, Grants, Intent};
 
 pub fn valid_name(s: &str) -> bool {
@@ -16,6 +19,7 @@ pub fn valid_name(s: &str) -> bool {
                 .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
     })
 }
+#[cfg(any(test, wild_runtime))]
 pub fn execute<'a>(
     program: &'a str,
     grants: Grants<'a>,

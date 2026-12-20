@@ -34,6 +34,7 @@ and translations invalidated. The cached code stays in privileged memory.
 | 428–939 | Console grants |
 | 940–1367 | Snapshot of at most one authorized file |
 | 1368 | File present flag |
+| 1369–1371 | Kernel-selected diagnostic, slice count and restart sentinel |
 | 1408–1601 | Status, action ID and two 96-byte text fields |
 | 1664–1679 | Stack overrun sentinel |
 | 1680–4095 | Downward growing stack |
@@ -43,11 +44,11 @@ calls in one trip to user mode. Status 1 reports rejection, 2 skips and
 3 requests kernel review. The kernel copies the response, releases the
 page and uses its own grants to validate printable output and at most one
 proposal. A persistent change still requires a separate console confirmation.
-The interpreter has no direct disk access. No timer is started for a run.
+The interpreter has no direct disk access. A [one-shot timer](PREEMPT.md) bounds each run.
 
 The trusted build supplies the native executable. The loader checks structure,
 not authenticity. It cannot launch arbitrary disk binaries. Only scripts are
-operator-editable. There is no preemption, general fault recovery or complete
+operator-editable. There is no general fault recovery or complete
 register sanitization. The sentinel is a diagnostic. Use disposable VMs.
 
 ## Verification

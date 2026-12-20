@@ -6,7 +6,7 @@ from shutil import copyfile
 from persistence import boot,save
 import os,select,subprocess,time,re
 
-prefix="dist/wildlight-0.0.7"
+prefix="dist/wildlight-0.0.8"
 @contextmanager
 def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=None):
     options=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu',cpu,
@@ -33,7 +33,7 @@ def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None,kernel=No
         assert expected in text,(line,expected,text)
         return text
     try:
-        yield cmd,cmd('','0.0.7')
+        yield cmd,cmd('','0.0.8')
     finally:
         p.kill()
         p.wait()

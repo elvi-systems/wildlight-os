@@ -29,6 +29,25 @@ fn copy(dest: &mut [u8], s: &str) {
 #[no_mangle]
 #[link_section = ".entry"]
 pub extern "C" fn agent_main(page: *mut u8) -> ! {
+    // Kernel-selected diagnostics. No script can set these control bytes.
+    unsafe {
+        match page.add(1369).read_volatile() {
+            1 => loop {
+                core::hint::spin_loop()
+            },
+            2 => {
+                // Require resumption of this invocation, not a second entry.
+                if page.add(1371).read_volatile() != 0 {
+                    finish()
+                }
+                page.add(1371).write_volatile(1);
+                while page.add(1370).read_volatile() < 2 {
+                    core::hint::spin_loop()
+                }
+            }
+            _ => {}
+        }
+    }
     // A separate stack occupies the high part of this private page.
     let (input, reply) = unsafe { core::slice::from_raw_parts_mut(page, 1664) }.split_at_mut(1408);
     let program = field(&input[..428]);

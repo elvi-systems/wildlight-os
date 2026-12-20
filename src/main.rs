@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 mod agent;
+mod budget;
 #[cfg(target_arch = "x86_64")]
 #[path = "ata.rs"]
 mod disk;
@@ -12,6 +13,7 @@ mod ipc;
 mod launch;
 mod pages;
 mod scheduler;
+mod slices;
 use scheduler::Queue;
 mod engine;
 mod fs;
@@ -35,7 +37,7 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.7                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.8                         ELVI");
     con.ink = 0x0700;
     // Both boards reserve 64 KiB outside the image and stack for one CPU.
     let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
@@ -43,6 +45,8 @@ pub extern "C" fn start() -> ! {
     let mut volume = pool.own(fs::Fs::new()).unwrap();
     let mut queue: Option<pages::Owned<Queue>> = None;
     let mut runtime = None;
+    let mut watchdog = budget::Watchdog::default();
+    let mut batch = slices::Batch::new();
     let mut processes = ipc::Processes::new();
     let mut next_id = 1u32;
     let mut last_tick = 0;
@@ -52,7 +56,7 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.7"}"#),
+            ("/system/config.json", r#"{"version":"0.0.8"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -87,7 +91,9 @@ pub extern "C" fn start() -> ! {
     let mut prev_cr = false;
     loop {
         con.ink = 0x0a00;
-        write!(con, "wl> ").unwrap();
+        if !batch.active() {
+            write!(con, "wl> ").unwrap();
+        }
         con.ink = 0x0f00;
         let mut buf = [0u8; 512];
         let mut n = 0;
@@ -124,10 +130,17 @@ pub extern "C" fn start() -> ! {
                         queue = None;
                         park();
                     }
-                    if redraw {
+                    if redraw && !batch.active() {
                         write!(con, "wl> {}", core::str::from_utf8(&buf[..n]).unwrap()).unwrap();
                     }
                 }
+            }
+            if batch.active() {
+                batch.step(&mut watchdog, runtime.as_ref().unwrap(), &mut con);
+                if !batch.active() {
+                    write!(con, "wl> ").unwrap();
+                }
+                continue;
             }
             let Some(b) = key() else {
                 // Each board preserves pending interrupts across the idle transition.
@@ -172,6 +185,7 @@ pub extern "C" fn start() -> ! {
                 line!(
                     "ps | spawn echo/upper | stop PID | link FROM TO | unlink PID | send PID TEXT"
                 );
+                line!("watchdog | batch show /agents/NAME ... | diagnostics: spin resume");
                 line!("abi | run /agents/NAME [read=/path] [show] [note] [task] [mark]")
             }
             x if matches!(
@@ -179,8 +193,19 @@ pub extern "C" fn start() -> ! {
                 Some("ps" | "spawn" | "link" | "unlink" | "stop" | "send")
             ) =>
             {
-                if let Err(e) = processes.command(x, &pool, &mut con, dispatch) {
+                if let Err(e) = processes.command(x, &pool, &mut con, |page, kind, n| {
+                    slices::bounded(&mut watchdog, |frame| worker_slice(page, kind, n, frame))
+                        == budget::Exit::Complete
+                }) {
                     line!("IPC: {}", e)
+                }
+            }
+            x if x == "batch" || x.starts_with("batch ") => {
+                mem.cancel();
+                volume.cancel();
+                match slices::Batch::load(x[5..].trim(), &volume, &pool, &mut runtime) {
+                    Ok(b) => batch = b,
+                    Err(e) => line!("Batch rejected: {}", e),
                 }
             }
             "abi" => {
@@ -209,6 +234,7 @@ pub extern "C" fn start() -> ! {
                 };
                 let mut reply = [0u8; 194];
                 let result = launch::run(
+                    &mut watchdog,
                     &mut runtime,
                     &mut page,
                     fs::text(program),
@@ -255,6 +281,13 @@ pub extern "C" fn start() -> ! {
                 pages::COUNT,
                 pool.peak(),
                 (pages::COUNT - pool.used() as usize) * 4
+            ),
+            "watchdog" => line!(
+                "quantum={}ms limit={} preemptions={} stops={}",
+                scheduler::MS,
+                budget::LIMIT,
+                watchdog.preemptions,
+                watchdog.stops
             ),
             "idle" => line!(
                 "timer={} serial={} keyboard={} | {}",
@@ -358,7 +391,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.7  {}  {} entries {}/16",
+                "Wildlight OS 0.0.8  {}  {} entries {}/16",
                 PORT,
                 mode,
                 mem.list().len()

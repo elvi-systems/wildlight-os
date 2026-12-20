@@ -6,6 +6,7 @@ use crate::{
 const RUNTIME: &[u8] = include_bytes!(env!("WILD_RUNTIME"));
 
 pub fn run<'a>(
+    w: &mut crate::budget::Watchdog,
     cached: &mut Option<platform::Installed>,
     page: &mut [u8; 4096],
     program: &str,
@@ -13,6 +14,25 @@ pub fn run<'a>(
     read: impl FnOnce(&str) -> Option<&'a str>,
     reply: &'a mut [u8; 194],
 ) -> core::result::Result<Option<Effects<'a>>, &'a str> {
+    let grants = Grants::parse(scope)?;
+    prepare(cached, page, program, scope, read)?;
+    let result = crate::slices::bounded(w, |frame| {
+        platform::slice(page, cached.as_ref().unwrap(), frame)
+    });
+    if result == crate::budget::Exit::Expired {
+        page.fill(0);
+        return Err("watchdog expired");
+    }
+    let ok = result == crate::budget::Exit::Complete;
+    finish(page, ok, grants, reply)
+}
+pub fn prepare<'a>(
+    cached: &mut Option<platform::Installed>,
+    page: &mut [u8; 4096],
+    program: &str,
+    scope: &'a str,
+    read: impl FnOnce(&str) -> Option<&'a str>,
+) -> Result<(), &'static str> {
     let grants = Grants::parse(scope)?;
     if cached.is_none() {
         let image = elf::parse(
@@ -23,7 +43,7 @@ pub fn run<'a>(
         .ok_or("invalid runtime ELF")?;
         *cached = Some(platform::install(image));
     }
-    let image = cached.as_ref().ok_or("runtime unavailable")?;
+
     if program.len() > 428 || scope.len() > 512 {
         return Err("invalid input");
     }
@@ -38,7 +58,15 @@ pub fn run<'a>(
         page[1368] = 1;
     }
     page[1664..1680].fill(0xa5);
-    if !platform::run_user(page, image) || page[1664..1680] != [0xa5; 16] {
+    Ok(())
+}
+pub fn finish<'a>(
+    page: &mut [u8; 4096],
+    ok: bool,
+    grants: Grants<'a>,
+    reply: &'a mut [u8; 194],
+) -> Result<Option<Effects<'a>>, &'a str> {
+    if !ok || page[1664..1680] != [0xa5; 16] {
         page.fill(0);
         return Err("user fault");
     }

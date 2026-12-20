@@ -8,6 +8,9 @@ global_asm!(
 .global timer
 timer:
  inc qword ptr [0x5000]
+ mov byte ptr [0x5018],0
+ test byte ptr [rsp+8],3
+ jnz preempt_user
  jmp eoi
 .global serial
 serial:
@@ -44,7 +47,7 @@ pub(crate) fn init() {
     // Stop the inherited periodic BIOS clock. Only one-shot jobs arm PIT 0.
     out(0x43, 0x30);
     unsafe {
-        for i in 0..3 {
+        for i in 0..4 {
             write_volatile((0x5000 as *mut u64).add(i), 0)
         }
         for (irq, handler) in [
@@ -135,6 +138,7 @@ pub(crate) fn count(irq: usize) -> u64 {
     unsafe { read_volatile((0x5000 as *const u64).add(irq)) }
 }
 pub(crate) fn park() {
+    unsafe { write_volatile(0x5018 as *mut u8, 0) }
     out(0x21, 0xed); // only PS/2 and COM1 while idle
     out(0x43, 0x30);
 }
@@ -145,6 +149,7 @@ pub(crate) fn enable_timer() {
     unsafe { asm!("sti; nop; nop; cli", options(nostack)) }
 }
 pub(crate) fn arm() {
+    unsafe { write_volatile(0x5018 as *mut u8, 1) }
     let cycles = 59659u16; // 50 ms at 1.193182 MHz
     out(0x43, 0x30);
     out(0x40, cycles as u8);
@@ -231,9 +236,12 @@ enter_worker:
  push r14
  push r15
  mov [0x6104],rsp
+ mov [0x6200],rcx
+ test r8,r8
+ jnz resume_user
  push 0x1b
  push 0x401ff8
- push 2
+ push 0x202
  push 0x23
  push rdx
  xor eax,eax
@@ -250,6 +258,56 @@ enter_worker:
  xor r14d,r14d
  xor r15d,r15d
  iretq
+// Same layout as the fifteen saved registers followed by the CPU frame.
+resume_user:
+ mov rsi,rcx
+ fxrstor64 [rsi+160]
+ sub rsp,160
+ mov rdi,rsp
+ mov ecx,20
+ rep movsq
+ pop r15
+ pop r14
+ pop r13
+ pop r12
+ pop r11
+ pop r10
+ pop r9
+ pop r8
+ pop rbp
+ pop rdi
+ pop rsi
+ pop rdx
+ pop rcx
+ pop rbx
+ pop rax
+ iretq
+preempt_user:
+ push rax
+ push rbx
+ push rcx
+ push rdx
+ push rsi
+ push rdi
+ push rbp
+ push r8
+ push r9
+ push r10
+ push r11
+ push r12
+ push r13
+ push r14
+ push r15
+ cld
+ mov rdi,[0x6200]
+ fxsave64 [rdi+160]
+ mov rsi,rsp
+ mov ecx,20
+ rep movsq
+ mov al,0x20
+ out 0x20,al
+ mov eax,2
+ jmp return_kernel
 .global worker_done
 worker_done:
  mov eax,1
@@ -260,6 +318,7 @@ worker_fault:
  jz 8f
  xor eax,eax
 7:
+return_kernel:
  cld
  mov dx,16
  mov ss,dx
@@ -279,7 +338,13 @@ worker_fault:
 "#
 );
 extern "C" {
-    fn enter_worker(kind: usize, len: usize, entry: usize) -> usize;
+    fn enter_worker(
+        kind: usize,
+        len: usize,
+        entry: usize,
+        frame: *mut Frame,
+        resume: usize,
+    ) -> usize;
     fn worker_done();
     fn worker_fault();
     static worker_start: u8;
@@ -327,8 +392,8 @@ unsafe fn user_init() {
 }
 pub const USER_BASE: usize = 0x402000;
 pub const MACHINE: u16 = 62;
-pub fn dispatch(page: &mut [u8; 4096], kind: usize, n: usize) -> bool {
-    enter(page, kind, n, None)
+pub fn worker_slice(page: &mut [u8; 4096], kind: usize, n: usize, frame: &mut Frame) -> usize {
+    enter(page, kind, n, None, frame)
 }
 pub struct Installed {
     entry: usize,
@@ -343,17 +408,37 @@ pub fn install(img: crate::elf::Image) -> Installed {
     }
     Installed { entry: img.entry() }
 }
-pub fn run_user(page: &mut [u8; 4096], image: &Installed) -> bool {
-    enter(page, USER_BASE - 4096, 1, Some(image))
+pub fn slice(page: &mut [u8; 4096], image: &Installed, frame: &mut Frame) -> usize {
+    enter(page, USER_BASE - 4096, 1, Some(image), frame)
 }
-fn enter(page: &mut [u8; 4096], kind: usize, n: usize, image: Option<&Installed>) -> bool {
+#[repr(C, align(16))]
+pub struct Frame {
+    // 15 GPRs, IRET frame and 512 aligned FXSAVE bytes.
+    words: [u64; 84],
+    resume: usize,
+}
+impl Frame {
+    pub const fn new() -> Self {
+        Self {
+            words: [0; 84],
+            resume: 0,
+        }
+    }
+}
+fn enter(
+    page: &mut [u8; 4096],
+    kind: usize,
+    n: usize,
+    image: Option<&Installed>,
+    frame: &mut Frame,
+) -> usize {
     unsafe {
         if n == 0
             || n > 96
             || page.as_ptr() as usize % 4096 != 0
             || core::arch::x86_64::__cpuid(0x80000001).edx & (1 << 20) == 0
         {
-            return false;
+            return 0;
         }
         if read_volatile(0x3010 as *const u64) == 0 {
             user_init()
@@ -370,12 +455,24 @@ fn enter(page: &mut [u8; 4096], kind: usize, n: usize, image: Option<&Installed>
         let pte = pt.add(1);
         write_volatile(pte, page.as_mut_ptr() as u64 | 7 | (1 << 63));
         asm!("mov rax,cr3","mov cr3,rax",out("rax")_,options(nostack));
-        let result = enter_worker(kind, n, entry);
+        let fresh = read_volatile(0x5018 as *const u8) == 0;
+        if fresh {
+            enable_timer();
+            arm()
+        }
+        out(0x21, 0xfe);
+        let resume = frame.resume;
+        let result = enter_worker(kind, n, entry, frame, resume);
+        frame.resume = usize::from(result == 2);
+        out(0x21, 0xec);
+        if fresh {
+            park()
+        }
         for i in 0..4 {
             write_volatile(pt.add(i), 0);
         }
         asm!("mov rax,cr3","mov cr3,rax",out("rax")_,options(nostack));
-        result == 1
+        result
     }
 }
 

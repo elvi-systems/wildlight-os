@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
-for module in engine fs scheduler agent elf; do
+for module in engine fs scheduler agent elf budget; do
   rustc --edition=2021 --test "src/$module.rs" -o "build/test-$module"
   "build/test-$module"
 done

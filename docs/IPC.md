@@ -18,8 +18,7 @@ counter. No user pointers cross the boundary.
 Only the trusted console selects destinations and sees all outputs.
 The kernel copies the length-bounded result between address spaces and
 checks the output before forwarding it. Earlier hops retain their counters
-if a later one faults. No background thread, polling mailbox or timer is
-needed. Routes are volatile and a delivery runs at most four handlers.
+if a later one faults. The [watchdog](PREEMPT.md) covers each active handler. Idle workers need no timer. Routes are volatile and a delivery runs at most four handlers.
 
 ## Execution boundary
 
@@ -28,8 +27,7 @@ The code page is shared, read-only and executable. The private page is
 writable and non-executable. The kernel revokes its user mapping and
 invalidates translations on return. The privileged identity map remains
 supervisor-only. Stackless workers cannot choose a syscall or destination.
-They return through INT 128 or SVC 0. Interrupts remain masked during the
-bounded handlers. The page pool uses 10 of 16 pages before spawning,
+They return through INT 128 or SVC 0. The timer can interrupt user execution. The page pool uses 10 of 16 pages before spawning,
 14 with four workers and 15 with the scheduler active too.
 
 | Port | User code | User data | Additional fixed storage outside the pool |
@@ -38,7 +36,7 @@ bounded handlers. The page pool uses 10 of 16 pages before spawning,
 | ARM64 virt | 0x80000000 | 0x80001000 | Tables at 0x40102000 and 0x40103000, code at 0x40104000 |
 
 Only bundled handlers are supported. There is no arbitrary executable
-loader, preemption of user code, general exception recovery, or guarantee
+loader, general exception recovery, or guarantee
 against side channels. Agent ABI 1 scripts use a separate [user ELF](ELF.md). Do not use sensitive data.
 
 ## Verification

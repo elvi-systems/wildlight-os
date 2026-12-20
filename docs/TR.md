@@ -1,9 +1,30 @@
-# Wildlight OS 0.0.7 · Passage
+# Wildlight OS 0.0.8 · Pulse
 
-[İndirmeler](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.7)
+[İndirmeler](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.8)
 
 QEMU'da 16 MiB RAM ile ARM64 ve x86-64 üzerinde denendi. Telefon ve ESP32
 desteği yok. Diskler şifresiz. Gerçek kişisel bilgilerini kullanma.
+
+## 0.0.8 · Zaman paylaşımı ve watchdog
+
+```text
+batch show spin resume
+watchdog
+mem
+idle
+```
+
+İlk iş bilerek sonsuz döngüye girer. İkinci iş iki kez kesilir, kaldığı
+yerden devam eder ve `resumed` yazar. Watchdog ilk işi dördüncü kesmede
+durdurur. Yeni açılmış bir sistemde bu örnekten sonra sayaçlarda
+`preemptions=6 stops=1` görmelisin.
+
+Kendi betiklerini çalıştırmak için `spin` ve `resume` yerine en fazla dört
+`/agents/...` yolu yazabilirsin. Her iş yalnızca ekrana yazma yetkisi alır.
+Dosya okuma veya değişiklik önerisi için tekil `run` komutunu kullan.
+Konsol yeni komutu grup bittikten sonra işler. Denetim kullanıcı modunu
+kapsar. Çekirdek kilitlenirse cihazı yeniden başlatmaz.
+[Teknik ayrıntılar](PREEMPT.md)
 
 ## 0.0.7 · Kullanıcı modunda ajanlar
 
@@ -50,13 +71,13 @@ Ring 3, ARM64'te EL0 kullanır.
 
 ## ARM64 ile başla
 
-wildlight-0.0.7-aarch64.elf ve data.img dosyalarını indir. İlk komutla bir kez disk kopyası oluştur.
+wildlight-0.0.8-aarch64.elf ve data.img dosyalarını indir. İlk komutla bir kez disk kopyası oluştur.
 Aynı diski iki sanal makineye aynı anda bağlama.
 
 ```sh
-cp -n wildlight-0.0.7-data.img benim.img
+cp -n wildlight-0.0.8-data.img benim.img
 qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a53 -smp 1 -m 16 -nic none -nographic \
-  -kernel wildlight-0.0.7-aarch64.elf -global virtio-mmio.force-legacy=false \
+  -kernel wildlight-0.0.8-aarch64.elf -global virtio-mmio.force-legacy=false \
   -drive file=benim.img,format=raw,if=none,id=wl -device virtio-blk-device,drive=wl
 ```
 
@@ -69,7 +90,7 @@ QCOW2 dosyasını indir. İlk komutla bir kez çalışma kopyası oluştur.
 Sonraki açılışlarda yalnızca ikinci komutu kullan.
 
 ```sh
-cp -n wildlight-0.0.7-x86_64.qcow2 benim.qcow2
+cp -n wildlight-0.0.8-x86_64.qcow2 benim.qcow2
 qemu-system-x86_64 -m 16 -drive file=benim.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -77,8 +98,8 @@ ISO tek başına geçici çalışır. Kalıcılık için ISO ile data.img dosyas
 birlikte indir. Her açılışta aynı benim.img dosyasını kullan.
 
 ```sh
-cp -n wildlight-0.0.7-data.img benim.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.7-x86_64.iso \
+cp -n wildlight-0.0.8-data.img benim.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.8-x86_64.iso \
   -drive file=benim.img,format=raw,if=ide,index=0
 ```
 
@@ -125,7 +146,7 @@ Süreler milisaniyedir. Bu komutlar yalnızca konsola mesaj yazar.
 Zamanlayıcının işleri yeniden başlatmada silinir. `task` ile oluşturulan
 yapılacaklar ise onay sonrası bağlı Wildlight diskine kaydedilir.
 
-Eski verilerin için 0.0.2 diskinin yedeğini al ve 0.0.7 ISO'suyla bu kopyayı
+Eski verilerin için 0.0.2 diskinin yedeğini al ve 0.0.8 ISO'suyla bu kopyayı
 birincil IDE diski olarak bağla. CD'den başlat. Boş data.img dosyasını
 eski diskin üzerine yazma. `info` çalışan çekirdeğin sürümünü gösterir.
 

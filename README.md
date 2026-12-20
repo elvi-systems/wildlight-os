@@ -1,11 +1,12 @@
 # Wildlight OS
 
-**0.0.3 · Stillness** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.3) | [Türkçe](docs/TR.md)
+**0.0.4 · Threshold** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.4) | [Türkçe](docs/TR.md)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research. It boots a
-30,360 byte flat kernel (license notices included) on x86-64 legacy BIOS.
-This release adds a page allocator, a cooperative scheduler and interrupt-driven
-idle. The v1 disk format is unchanged. [Measurements and design](docs/RUNTIME.md).
+36,280 byte flat kernel (license notices included) on x86-64 legacy BIOS.
+This release introduces [Agent ABI v1](docs/AGENTS.md), a bounded script
+interpreter with five permission-checked calls. The v1 disk format is unchanged.
+The console operator is trusted. There is no hardware process isolation.
 
 ![Actual QEMU VGA frame from the ISO and IDE data disk test](docs/boot.png)
 
@@ -15,7 +16,7 @@ Use QEMU with 16 MiB RAM. Download the QCOW2 and **make a working copy once**.
 Start it with the second command on subsequent runs.
 
 ```sh
-cp -n wildlight-0.0.3-x86_64.qcow2 mine.qcow2
+cp -n wildlight-0.0.4-x86_64.qcow2 mine.qcow2
 qemu-system-x86_64 -m 16 -drive file=mine.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -23,8 +24,8 @@ For the ISO, attach the separate **data.img** as primary IDE master.
 The ISO on its own uses RAM. Keep the same working disk across restarts.
 
 ```sh
-cp -n wildlight-0.0.3-data.img mine.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.3-x86_64.iso \
+cp -n wildlight-0.0.4-data.img mine.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.4-x86_64.iso \
   -drive file=mine.img,format=raw,if=ide,index=0
 ```
 
@@ -45,6 +46,24 @@ Release checksums apply to pristine files only.
 Append `-display none -serial stdio` for COM1. Exit serial QEMU with Ctrl+A then X.
 VGA input supports basic US PS/2 keys. Use printable ASCII. No UEFI, ARM,
 Android or ESP32 target yet.
+
+## Try the agent boundary
+
+On fresh media, the first run below is denied. The second can propose a task.
+Only the operator's **yes** saves it.
+
+```text
+abi
+cat /agents/demo
+run /agents/demo
+run /agents/demo task
+yes
+ls
+```
+
+For an existing 0.0.3 volume, see [install the examples](docs/AGENTS.md).
+Scripts run on explicit request. No model, automatic execution or native plug-in
+loader is included.
 
 ## Runtime commands
 
@@ -93,7 +112,7 @@ an ordered marker with no clock. There is no AI inference in this release.
 * /user includes identity.md, preferences.md, habits.md and relationships.md.
 * /memory contains daily, people, projects, nodes and synapses. These are
   directories only. Relationships are not automatically inferred.
-* /agents, /skills, /models, /tasks and /logs store text. No executable loading.
+* /agents, /skills, /models, /tasks and /logs store text. Only /agents scripts run through the interpreter.
 * Sixteen append-only intent slots (96 bytes each) are exposed as reserved
   entry-NN.md files. There are 44 editable slots including six seeded files,
   plus four volatile /tmp slots. Paths are limited to 64 bytes. Files hold
@@ -113,6 +132,7 @@ linker script. The build does not need a package registry.
 tools/units.sh
 python3 tools/runtime.py
 python3 tools/persistence.py
+python3 -B tools/agents.py
 python3 tools/smoke.py
 python3 tools/keyboard.py
 (cd dist && sha256sum -c SHA256SUMS)

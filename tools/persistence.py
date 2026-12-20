@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from shutil import copyfile
 import os, select, subprocess, time
 
-base = 'dist/wildlight-0.0.3-x86_64'
+base = 'dist/wildlight-0.0.4-x86_64'
 
 @contextmanager
 def boot(disk,fmt,cd=False):
@@ -37,54 +37,55 @@ def save(run,cmd):
     run(cmd,'yes/cancel')
     run('yes','Saved')
 
-with TemporaryDirectory() as folder:
-    disk=Path(folder)/'disk'
-    for fmt in ['img','qcow2','vdi','vmdk','iso']:
-        cd=fmt=='iso'
-        driver='raw' if fmt in ['img','iso'] else fmt
-        copyfile('dist/wildlight-0.0.3-data.img' if cd else base+'.'+fmt,disk)
-        with boot(disk,driver,cd) as (run,banner):
-            assert b'IDE persistent' in banner,banner
-            run('ls /','/memory/')
-            run('cat /system/config.json','0.0.3')
-            save(run,'write /user/identity.md elvi')
-            save(run,'append /user/identity.md wildlight')
-            save(run,'write /tmp/session temporary')
-            save(run,'write /logs/test remove')
-            save(run,'rm /logs/test')
-            save(run,'note morning')
-            save(run,'task build')
-            run('write /user/identity.md cancelled','yes/cancel')
-            run('cancel','Cancelled')
-            save(run,'mark')
-        with boot(disk,driver,cd) as (run,banner):
-            run('cat /user/identity.md','elvi\r\nwildlight')
-            run('cat /tmp/session','File not found')
-            run('cat /logs/test','File not found')
-            run('ls','3 Mark')
-            run('cat /memory/daily/entry-01.md','morning')
-            run('cat /tasks/entry-02.md','build')
-        print(fmt,'cold restart PASS',flush=True)
-    # Slot 18 starts at generation 1. Corrupt generation 3 after two updates.
-    def damage(copy):
-        with disk.open('r+b') as f:
-            f.seek((256+2*18+copy)*512+80)
-            f.write(b'!')
-    damage(1)
-    with boot(disk,'raw',True) as (run,banner):
-        assert b'Recovered' in banner,banner
-        assert b'wildlight' not in run('cat /user/identity.md','elvi')
-    damage(0)
-    before=disk.read_bytes()
-    with boot(disk,'raw',True) as (run,banner):
-        assert b'READ ONLY' in banner,banner
-        run('note x','yes/cancel')
-        run('yes','writes disabled')
-    assert disk.read_bytes()==before
-    before=b'?'*1474560
-    disk.write_bytes(before)
-    with boot(disk,'raw',True) as (run,banner):
-        assert b'RAM only' in banner,banner
-        save(run,'note test')
-    assert disk.read_bytes()==before
-    print('recovery, double corruption and unrelated disk PASS')
+if __name__ == '__main__':
+    with TemporaryDirectory() as folder:
+        disk=Path(folder)/'disk'
+        for fmt in ['img','qcow2','vdi','vmdk','iso']:
+            cd=fmt=='iso'
+            driver='raw' if fmt in ['img','iso'] else fmt
+            copyfile('dist/wildlight-0.0.4-data.img' if cd else base+'.'+fmt,disk)
+            with boot(disk,driver,cd) as (run,banner):
+                assert b'IDE persistent' in banner,banner
+                run('ls /','/memory/')
+                run('cat /system/config.json','0.0.4')
+                save(run,'write /user/identity.md elvi')
+                save(run,'append /user/identity.md wildlight')
+                save(run,'write /tmp/session temporary')
+                save(run,'write /logs/test remove')
+                save(run,'rm /logs/test')
+                save(run,'note morning')
+                save(run,'task build')
+                run('write /user/identity.md cancelled','yes/cancel')
+                run('cancel','Cancelled')
+                save(run,'mark')
+            with boot(disk,driver,cd) as (run,banner):
+                run('cat /user/identity.md','elvi\r\nwildlight')
+                run('cat /tmp/session','File not found')
+                run('cat /logs/test','File not found')
+                run('ls','3 Mark')
+                run('cat /memory/daily/entry-01.md','morning')
+                run('cat /tasks/entry-02.md','build')
+            print(fmt,'cold restart PASS',flush=True)
+        # Slot 18 starts at generation 1. Corrupt generation 3 after two updates.
+        def damage(copy):
+            with disk.open('r+b') as f:
+                f.seek((256+2*18+copy)*512+80)
+                f.write(b'!')
+        damage(1)
+        with boot(disk,'raw',True) as (run,banner):
+            assert b'Recovered' in banner,banner
+            assert b'wildlight' not in run('cat /user/identity.md','elvi')
+        damage(0)
+        before=disk.read_bytes()
+        with boot(disk,'raw',True) as (run,banner):
+            assert b'READ ONLY' in banner,banner
+            run('note x','yes/cancel')
+            run('yes','writes disabled')
+        assert disk.read_bytes()==before
+        before=b'?'*1474560
+        disk.write_bytes(before)
+        with boot(disk,'raw',True) as (run,banner):
+            assert b'RAM only' in banner,banner
+            save(run,'note test')
+        assert disk.read_bytes()==before
+        print('recovery, double corruption and unrelated disk PASS')

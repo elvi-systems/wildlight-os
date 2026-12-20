@@ -46,3 +46,15 @@ battery life, host scheduling or all physical CPU wakeups.
 Validation also covered 15 unit tests, live scheduler saturation and reuse,
 PS/2 and serial input, five boot formats, cold restarts, damaged sectors,
 unrelated disk preservation and read/write of an existing 0.0.2 data image.
+
+## 0.0.4 · Threshold
+
+The flat kernel grew from 30,360 to 36,280 bytes. The demo shared the existing
+file store and used no additional managed pages. Peak managed usage during
+the PS/2 demo was 10/16 pages. Stack memory is separate. The interpreter
+runs synchronously on request and creates no polling job.
+
+The current **tools/runtime.py --compare** compares 0.0.3 and 0.0.4 raw
+images in dist. Both registered zero idle timer IRQs (5.000 s and 5.001 s).
+This is an emulator observation only. The previous 0.0.2 comparison is
+reproducible with the script at tag v0.0.3.

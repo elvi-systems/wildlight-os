@@ -1,20 +1,18 @@
-## Stillness · Managed memory and cooperative scheduling
+## Threshold · Agent ABI v1
 
-Wildlight now sleeps between input interrupts when there is no scheduled work.
-QEMU delivered **0 vs 200 timer interrupts** over five idle seconds compared
-with v0.0.2. This is a VM measurement, not a battery benchmark.
+Five interpreted system calls, explicit per-run permissions and a single
+confirmation step for persistent actions. Try **run /agents/demo** to see
+a denial. Then **run /agents/demo task**, **yes**, **ls**.
 
-* 30,360 byte flat Rust kernel. Sixteen 4 KiB managed pages.
-* One optional shared queue page for 16 jobs. Try **after 500 hello**,
-  **every 2000 ping**, **jobs**, **kill 2**, **mem** and **idle**.
-* **audit** checks the mounted data slots in cooperative slices.
-* 15 unit tests and five QEMU boot formats passed. Existing v1 data works.
+* 36,280 byte kernel. No new managed page during the keyboard demo.
+* 16 instructions and 8 calls per run. At most one read scope, one display
+  line and one pending proposal.
+* 21 unit tests and five boot formats passed in QEMU. Verified byte-identical
+  disks after denied and cancelled runs, persistence of confirmed actions,
+  scheduler behavior and zero timer interrupts over five idle seconds.
 
-Use the **QCOW2** for a new VM. For existing data, boot the **ISO** with
-a backup copy of your v0.0.2 disk as primary IDE master. ISO alone runs
-in RAM. The blank data.img is not bootable. Do not overwrite your files.
+Legacy x86-64 BIOS. Use a working QCOW2 copy or pair the ISO with an IDE
+data disk. Back up existing volumes. The interpreter does not provide
+hardware process isolation. No AI inference, native agents or encrypted storage.
 
-x86-64 BIOS only. Jobs are volatile and timing is approximate. No ARM
-or Android support, isolation, encryption or model inference.
-
-[Results](https://github.com/Nec0ti/wildlight-os/blob/v0.0.3/docs/RUNTIME.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.3/docs/TR.md) · [Boot guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.3/README.md)
+[Agent guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.4/docs/AGENTS.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.4/docs/TR.md) · [Boot guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.4/README.md)

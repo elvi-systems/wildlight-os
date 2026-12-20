@@ -1,0 +1,4 @@
+sys 1 /user/preferences.md
+when focus
+set silent mode
+sys 2

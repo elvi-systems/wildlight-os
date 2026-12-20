@@ -47,6 +47,13 @@ impl Memory {
             "mark" if text.is_empty() => Kind::Mark,
             _ => return Err("unknown intent"),
         };
+        self.stage(kind, text)
+    }
+    pub fn stage(&mut self, kind: Kind, text: &str) -> Result<Entry, &'static str> {
+        self.pending = None;
+        if (kind == Kind::Mark) != text.trim().is_empty() {
+            return Err("invalid proposal");
+        }
         if self.count == LIMIT {
             return Err("memory full");
         }

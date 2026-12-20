@@ -1,5 +1,6 @@
 #![no_std]
 #![no_main]
+mod agent;
 mod ata;
 mod pages;
 mod scheduler;
@@ -199,7 +200,7 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.3                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.4                         ELVI");
     con.ink = 0x0700;
     // Boot image ends below 0x20000. The arena ends at 0x30000,
     // below the boot stack. Only this CPU owns the reserved region.
@@ -215,12 +216,17 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.3"}"#),
+            ("/system/config.json", r#"{"version":"0.0.4"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
             ("/user/habits.md", ""),
             ("/user/relationships.md", ""),
+            ("/agents/demo", include_str!("../examples/demo").trim_end()),
+            (
+                "/agents/focus",
+                include_str!("../examples/focus").trim_end(),
+            ),
         ] {
             volume.prepare(path, Some(value)).unwrap();
             volume.confirm(|_, _| false).unwrap();
@@ -327,7 +333,63 @@ pub extern "C" fn start() -> ! {
             "help" => {
                 line!("note TEXT | task TEXT | mark | yes | cancel | ls | clear | info | halt");
                 line!("tree | ls /DIR | cat /PATH | write or append /PATH TEXT | rm /PATH | df");
-                line!("mem | idle | audit | after MS TEXT | every MS TEXT | jobs | kill ID")
+                line!("mem | idle | audit | after MS TEXT | every MS TEXT | jobs | kill ID");
+                line!("abi | run /agents/NAME [read=/path] [show] [note] [task] [mark]")
+            }
+            "abi" => {
+                line!("Agent ABI 1 | set TEXT | when TEXT | sys ID [PATH]");
+                line!("1 read PATH | 2 show | 3 note | 4 task | 5 mark");
+                line!("Per run: 16 lines, 8 calls, 1 output, 1 proposal. Example:");
+                line!("run /agents/demo task");
+            }
+            x if x == "run" || x.starts_with("run ") => {
+                // A failed or skipped run must never leave an older action armed.
+                mem.cancel();
+                volume.cancel();
+                let args = x[3..].trim();
+                let (path, scope) = args.split_once(' ').unwrap_or((args, ""));
+                if !agent::valid_name(path) {
+                    line!("Agent: invalid name");
+                    continue;
+                }
+                let Some(program) = volume.find(path) else {
+                    line!("Agent: not found");
+                    continue;
+                };
+                let result = agent::Grants::parse(scope).and_then(|g| {
+                    agent::execute(fs::text(program), g, |name| volume.find(name).map(fs::text))
+                });
+                match result {
+                    Err(reason) => line!("Agent rejected: {}", reason),
+                    Ok(None) => line!("Agent skipped"),
+                    Ok(Some(fx)) => {
+                        if let Some(action) = fx.proposal {
+                            use agent::Intent;
+                            use engine::Kind;
+                            let (kind, text) = match action {
+                                Intent::Task(t) => (Kind::Task, t),
+                                Intent::Note(t) => (Kind::Note, t),
+                                Intent::Mark => (Kind::Mark, ""),
+                            };
+                            if volume.blocked {
+                                line!("Agent rejected: writes disabled");
+                                continue;
+                            }
+                            if let Err(reason) = mem.stage(kind, text) {
+                                line!("Agent rejected: {}", reason);
+                                continue;
+                            }
+                        }
+                        if let Some(msg) = fx.output {
+                            line!("[agent output] {}", msg)
+                        }
+                        if let Some(e) = mem.pending() {
+                            line!("[kernel] {:?} {} [yes/cancel]", e.kind, e.text())
+                        } else if fx.output.is_none() {
+                            line!("Agent finished")
+                        }
+                    }
+                }
             }
             "mem" => line!(
                 "pool {}/{} pages | 4096 B/page | peak {} | free {} KiB",
@@ -438,7 +500,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.3  COM1 115200  {} entries {}/16",
+                "Wildlight OS 0.0.4  COM1 115200  {} entries {}/16",
                 mode,
                 mem.list().len()
             ),

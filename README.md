@@ -1,11 +1,29 @@
 # Wildlight OS
 
-**0.0.5 · Daybreak** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.5) | [Türkçe](docs/TR.md)
+**0.0.6 · Relay** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.6) | [Türkçe](docs/TR.md)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research.
 AArch64 QEMU virt and x86-64 legacy BIOS share the scheduler,
 [Agent ABI v1](docs/AGENTS.md) and v1 disk format. The console operator
-is trusted. There is no hardware process isolation.
+is trusted. Built-in message workers now run in x86 Ring 3 or ARM EL0.
+The original `run` interpreter still executes inside the kernel.
+
+## Try two isolated processes
+
+On a fresh boot, connect a pass-through worker to an ASCII uppercase worker.
+
+```text
+spawn echo
+spawn upper
+link 1 2
+send 1 hello
+[pid 1 #1] hello
+[pid 2 #1] HELLO
+```
+
+Use `ps` to inspect the route, `unlink 1` to disconnect and `stop 2` to
+return a page. [IPC and isolation](docs/IPC.md) describes the fault tests,
+memory budget and limits of this single-core experiment.
 
 ## ARM64 boot and persistence
 
@@ -13,9 +31,9 @@ Download the ARM64 ELF and data.img. Make a working copy once. Never
 attach the same writable disk to two running VMs.
 
 ```sh
-cp -n wildlight-0.0.5-data.img mine.img
+cp -n wildlight-0.0.6-data.img mine.img
 qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a53 -smp 1 -m 16 -nic none -nographic \
-  -kernel wildlight-0.0.5-aarch64.elf -global virtio-mmio.force-legacy=false \
+  -kernel wildlight-0.0.6-aarch64.elf -global virtio-mmio.force-legacy=false \
   -drive file=mine.img,format=raw,if=none,id=wl -device virtio-blk-device,drive=wl
 ```
 
@@ -39,7 +57,7 @@ Use QEMU with 16 MiB RAM. Download the QCOW2 and **make a working copy once**.
 Start it with the second command on subsequent runs.
 
 ```sh
-cp -n wildlight-0.0.5-x86_64.qcow2 mine.qcow2
+cp -n wildlight-0.0.6-x86_64.qcow2 mine.qcow2
 qemu-system-x86_64 -m 16 -drive file=mine.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -47,8 +65,8 @@ For the ISO, attach the separate **data.img** as primary IDE master.
 The ISO on its own uses RAM. Keep the same working disk across restarts.
 
 ```sh
-cp -n wildlight-0.0.5-data.img mine.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.5-x86_64.iso \
+cp -n wildlight-0.0.6-data.img mine.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.6-x86_64.iso \
   -drive file=mine.img,format=raw,if=ide,index=0
 ```
 
@@ -142,7 +160,7 @@ an ordered marker with no clock. There is no AI inference in this release.
   plus four volatile /tmp slots. Paths are limited to 64 bytes. Files hold
   up to 428 bytes. Write replaces contents and append adds a line.
 * [Disk format](docs/FS.md) and [offline export](tools/export.rs). No encryption,
-  privilege isolation, arbitrary mkdir or secure erase.
+  per-user file permissions, arbitrary mkdir or secure erase.
 
 ## Build and test
 
@@ -160,6 +178,7 @@ for a combined checksum manifest.
 ./build.sh
 ./arm64.sh
 python3 -B tools/arm.py
+python3 -B tools/ipc.py
 tools/units.sh
 python3 tools/runtime.py
 python3 tools/persistence.py

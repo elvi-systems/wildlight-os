@@ -6,15 +6,17 @@ from shutil import copyfile
 from persistence import boot,save
 import os,select,subprocess,time,re
 
-prefix="dist/wildlight-0.0.5"
+prefix="dist/wildlight-0.0.6"
 @contextmanager
-def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False):
+def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False,trace=None):
     options=['qemu-system-aarch64','-machine','virt,gic-version=2','-cpu',cpu,
              '-m','16','-smp','1','-no-reboot','-display','none','-nic','none',
              '-monitor','none','-serial','stdio','-kernel',prefix+'-aarch64.'+ext]
     if disk:
         options+=['-global','virtio-mmio.force-legacy=false','-drive',
                   f'file={disk},if=none,format=raw,id=wl,readonly={"on" if readonly else "off"}','-device','virtio-blk-device,drive=wl']
+    if trace:
+        options+=['-d','int','-D',str(trace)]
     p=subprocess.Popen(options,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     def cmd(line,expected=''):
         if line:
@@ -31,7 +33,7 @@ def arm(disk=None,ext="elf",cpu="cortex-a53",readonly=False):
         assert expected in text,(line,expected,text)
         return text
     try:
-        yield cmd,cmd('','0.0.5')
+        yield cmd,cmd('','0.0.6')
     finally:
         p.kill()
         p.wait()

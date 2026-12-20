@@ -7,6 +7,7 @@ mod disk;
 #[cfg(target_arch = "aarch64")]
 #[path = "virtio.rs"]
 mod disk;
+mod ipc;
 mod pages;
 mod scheduler;
 use scheduler::Queue;
@@ -32,13 +33,14 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.5                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.6                         ELVI");
     con.ink = 0x0700;
     // Both boards reserve 64 KiB outside the image and stack for one CPU.
     let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
     let mut mem = pool.own(Memory::new()).unwrap();
     let mut volume = pool.own(fs::Fs::new()).unwrap();
     let mut queue: Option<pages::Owned<Queue>> = None;
+    let mut processes = ipc::Processes::new();
     let mut next_id = 1u32;
     let mut last_tick = 0;
 
@@ -47,7 +49,7 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.5"}"#),
+            ("/system/config.json", r#"{"version":"0.0.6"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -164,7 +166,19 @@ pub extern "C" fn start() -> ! {
                 line!("note TEXT | task TEXT | mark | yes | cancel | ls | clear | info | halt");
                 line!("tree | ls /DIR | cat /PATH | write or append /PATH TEXT | rm /PATH | df");
                 line!("mem | idle | audit | after MS TEXT | every MS TEXT | jobs | kill ID");
+                line!(
+                    "ps | spawn echo/upper | stop PID | link FROM TO | unlink PID | send PID TEXT"
+                );
                 line!("abi | run /agents/NAME [read=/path] [show] [note] [task] [mark]")
+            }
+            x if matches!(
+                x.split(' ').next(),
+                Some("ps" | "spawn" | "link" | "unlink" | "stop" | "send")
+            ) =>
+            {
+                if let Err(e) = processes.command(x, &pool, &mut con, dispatch) {
+                    line!("IPC: {}", e)
+                }
             }
             "abi" => {
                 line!("Agent ABI 1 | set TEXT | when TEXT | sys ID [PATH]");
@@ -330,7 +344,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.5  {}  {} entries {}/16",
+                "Wildlight OS 0.0.6  {}  {} entries {}/16",
                 PORT,
                 mode,
                 mem.list().len()

@@ -58,3 +58,11 @@ At v0.0.4, **tools/runtime.py --compare** compares 0.0.3 and 0.0.4 raw
 images in dist. Both registered zero idle timer IRQs (5.000 s and 5.001 s).
 This is an emulator observation only. The previous 0.0.2 comparison is
 reproducible with the script at tag v0.0.3.
+
+## 0.0.6 · Relay
+
+[Isolated workers](IPC.md) draw pages from the same pool on demand.
+With four resident workers and no timed job, each tested CPU model
+registered zero timer interrupts in a five-second window in QEMU.
+The x86 trace comparison against 0.0.5 also recorded zero in both
+versions. No physical power measurement was performed.

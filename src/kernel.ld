@@ -4,6 +4,8 @@ SECTIONS {
  . = 0x10000;
  .text : { KEEP(*(.text.start)) *(.text .text.*) } :code
  .rodata : { KEEP(*(.notices)) *(.rodata .rodata.*) }
+ .worker ALIGN(8) : { worker_start = .; KEEP(*(.worker)) worker_end = .; } :code
+ ASSERT(worker_end - worker_start <= 4096, "worker overflow")
  .data : { *(.got*) *(.data .data.*) } :data
  .bss : { *(.bss .bss.*) }
  /DISCARD/ : { *(.eh_frame*) *(.comment*) *(.note*) }

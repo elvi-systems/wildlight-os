@@ -220,3 +220,145 @@ memcmp:
  ret
 "#
 );
+
+// EL0 sees only two pages at 0x80000000. The privileged identity map
+// stays at L1 entries 0 and 1. Use break-before-make on every handoff.
+global_asm!(
+    r#"
+.section .worker,"ax"
+ mov x2,#0x80000000
+ cmp x0,#2
+ b.eq 4f
+ cmp x0,#3
+ b.eq 5f
+ cmp x0,#4
+ b.eq 6f
+ add x2,x2,#4096
+ ldr w3,[x2,#96]
+ add w3,w3,#1
+ str w3,[x2,#96]
+ cbz x0,3f
+1:
+ ldrb w3,[x2]
+ sub w4,w3,#97
+ cmp w4,#25
+ b.hi 2f
+ sub w3,w3,#32
+ strb w3,[x2]
+2:
+ add x2,x2,#1
+ subs x1,x1,#1
+ b.ne 1b
+3:
+ svc #0
+ b 3b
+4: ldr x2,=0x40080000
+ ldr w3,[x2]
+ b 3b
+5: strb wzr,[x2]
+ b 3b
+6: ldr x2,=0x4012a000
+ ldr w3,[x2]
+ b 3b
+.ltorg
+.text
+.global enter_worker
+enter_worker:
+ stp x19,x20,[sp,#-96]!
+ stp x21,x22,[sp,#16]
+ stp x23,x24,[sp,#32]
+ stp x25,x26,[sp,#48]
+ stp x27,x28,[sp,#64]
+ stp x29,x30,[sp,#80]
+ mov x2,#0x80000000
+ msr elr_el1,x2
+ mov x2,#0x3c0
+ msr spsr_el1,x2
+ msr sp_el0,xzr
+ mov x2,xzr
+ mov x3,xzr
+ mov x4,xzr
+ mov x5,xzr
+ mov x6,xzr
+ mov x7,xzr
+ mov x8,xzr
+ mov x9,xzr
+ mov x10,xzr
+ mov x11,xzr
+ mov x12,xzr
+ mov x13,xzr
+ mov x14,xzr
+ mov x15,xzr
+ mov x16,xzr
+ mov x17,xzr
+ mov x18,xzr
+ mov x19,xzr
+ mov x20,xzr
+ mov x21,xzr
+ mov x22,xzr
+ mov x23,xzr
+ mov x24,xzr
+ mov x25,xzr
+ mov x26,xzr
+ mov x27,xzr
+ mov x28,xzr
+ mov x29,xzr
+ mov x30,xzr
+ eret
+.section .vectors,"ax"
+.global user_vectors
+user_vectors:
+ .space 1024
+ mrs x0,esr_el1
+ lsr x0,x0,#26
+ cmp x0,#0x15
+ cset x0,eq
+ ldp x21,x22,[sp,#16]
+ ldp x23,x24,[sp,#32]
+ ldp x25,x26,[sp,#48]
+ ldp x27,x28,[sp,#64]
+ ldp x29,x30,[sp,#80]
+ ldp x19,x20,[sp],#96
+ ret
+.text
+"#
+);
+extern "C" {
+    fn enter_worker(kind: usize, len: usize) -> usize;
+    static worker_start: u8;
+    static worker_end: u8;
+    static user_vectors: u8;
+}
+unsafe fn invalidate() {
+    asm!("dsb sy", "tlbi vmalle1", "dsb sy", "isb", options(nostack));
+}
+pub fn dispatch(page: &mut [u8; 4096], kind: usize, n: usize) -> bool {
+    if n == 0 || n > 96 || page.as_ptr() as usize % 4096 != 0 {
+        return false;
+    }
+    unsafe {
+        let l1 = 0x40100010 as *mut u64;
+        let l2 = 0x40102000 as *mut u64;
+        let l3 = 0x40103000 as *mut u64;
+        if read_volatile(l1) == 0 {
+            core::ptr::write_bytes(l2, 0, 1024);
+            write_volatile(l2, l3 as u64 | 3);
+            // Never expose neighboring kernel bytes through the executable alias.
+            let src = core::ptr::addr_of!(worker_start);
+            let size = core::ptr::addr_of!(worker_end) as usize - src as usize;
+            let code = 0x40104000 as *mut u8;
+            core::ptr::write_bytes(code, 0, 4096);
+            core::ptr::copy_nonoverlapping(src, code, size);
+            asm!("dsb sy", "ic iallu", "dsb sy", "isb", options(nostack));
+            write_volatile(l3, 0x40104000u64 | 0x7c7 | (1 << 53));
+            write_volatile(l1, l2 as u64 | 3);
+            asm!("msr vbar_el1,{}",in(reg)core::ptr::addr_of!(user_vectors),options(nostack));
+        }
+        write_volatile(l3.add(1), page.as_mut_ptr() as u64 | 0x747 | (3 << 53));
+        invalidate();
+        let result = enter_worker(kind, n);
+        write_volatile(l3.add(1), 0);
+        invalidate();
+        result == 1
+    }
+}

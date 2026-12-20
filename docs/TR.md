@@ -1,9 +1,33 @@
-# Wildlight OS 0.0.5 · Daybreak
+# Wildlight OS 0.0.6 · Relay
 
-[İndirmeler](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.5)
+[İndirmeler](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.6)
 
 QEMU'da 16 MiB RAM ile ARM64 ve x86-64 üzerinde denendi. Telefon ve ESP32
 desteği yok. Diskler şifresiz. Gerçek kişisel bilgilerini kullanma.
+
+## 0.0.6 · Süreçler ve mesajlaşma
+
+İlk açılışta aşağıdaki komutları sırayla gir. İlk süreç mesajı olduğu gibi
+iletir. İkincisi ASCII harflerini büyütür. Konsolda önce merhaba, ardından
+MERHABA görürsün. Her sürecin ayrı mesaj sayacı vardır.
+
+```text
+spawn echo
+spawn upper
+link 1 2
+send 1 merhaba
+ps
+unlink 1
+stop 2
+stop 1
+mem
+```
+
+Aynı anda dört süreç açabilirsin. Her biri 4 KiB özel veri sayfası alır.
+Mesaj sınırı 96 bayttır. Mesaj gelmeden işçiler çalışmaz. Bağlantılar
+tek yönlüdür ve yeniden başlatmada silinir. Yerleşik işçiler x86-64'te
+Ring 3, ARM64'te EL0 kullanır. `run` komutuyla açılan ajan betikleri hâlâ
+çekirdekte yorumlanır. Harici program yükleme desteği yoktur.
 
 ## ARM64 ile başla
 
@@ -11,9 +35,9 @@ AArch64 ELF ve data.img dosyalarını indir. İlk komutla bir kez disk kopyası 
 Aynı diski iki sanal makineye aynı anda bağlama.
 
 ```sh
-cp -n wildlight-0.0.5-data.img benim.img
+cp -n wildlight-0.0.6-data.img benim.img
 qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a53 -smp 1 -m 16 -nic none -nographic \
-  -kernel wildlight-0.0.5-aarch64.elf -global virtio-mmio.force-legacy=false \
+  -kernel wildlight-0.0.6-aarch64.elf -global virtio-mmio.force-legacy=false \
   -drive file=benim.img,format=raw,if=none,id=wl -device virtio-blk-device,drive=wl
 ```
 
@@ -26,7 +50,7 @@ QCOW2 dosyasını indir. İlk komutla bir kez çalışma kopyası oluştur.
 Sonraki açılışlarda yalnızca ikinci komutu kullan.
 
 ```sh
-cp -n wildlight-0.0.5-x86_64.qcow2 benim.qcow2
+cp -n wildlight-0.0.6-x86_64.qcow2 benim.qcow2
 qemu-system-x86_64 -m 16 -drive file=benim.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -34,8 +58,8 @@ ISO tek başına geçici çalışır. Kalıcılık için ISO ile data.img dosyas
 birlikte indir. Her açılışta aynı benim.img dosyasını kullan.
 
 ```sh
-cp -n wildlight-0.0.5-data.img benim.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.5-x86_64.iso \
+cp -n wildlight-0.0.6-data.img benim.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.6-x86_64.iso \
   -drive file=benim.img,format=raw,if=ide,index=0
 ```
 
@@ -82,7 +106,7 @@ Süreler milisaniyedir. Bu komutlar yalnızca konsola mesaj yazar.
 Zamanlayıcının işleri yeniden başlatmada silinir. `task` ile oluşturulan
 yapılacaklar ise onay sonrası bağlı Wildlight diskine kaydedilir.
 
-Eski verilerin için 0.0.2 diskinin yedeğini al ve 0.0.5 ISO'suyla bu kopyayı
+Eski verilerin için 0.0.2 diskinin yedeğini al ve 0.0.6 ISO'suyla bu kopyayı
 birincil IDE diski olarak bağla. CD'den başlat. Boş data.img dosyasını
 eski diskin üzerine yazma. `info` çalışan çekirdeğin sürümünü gösterir.
 

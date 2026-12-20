@@ -1,15 +1,31 @@
-## Daybreak · ARM64
+## Relay · Process isolation and IPC
 
-Wildlight now boots directly from ELF or BIN on AArch64 QEMU virt.
-The flat kernel is 35,760 bytes on ARM64 and 35,840 bytes on x86-64.
-Both use the same filesystem, agent permissions and scheduler.
+Built-in workers run in x86-64 Ring 3 and ARM64 EL0. Each uses one
+private 4 KiB data page and shares a read-only executable page.
+Four workers can stay resident. Delivery is synchronous, with a
+96-byte limit and no periodic wake-up.
 
-* Tested with 16 MiB of guest RAM. Both ARM images and all five x86 boot formats passed.
-* 21 unit tests passed. Verified cold restart, permission denial, cancellation, read-only fallback and shared data across ARM → x86 → ARM.
-* No timer interrupts in five idle seconds on either architecture. Power draw on physical hardware remains unmeasured.
+```text
+spawn echo
+spawn upper
+link 1 2
+send 1 hello
+```
 
-Use a copy of data.img with modern VirtIO on ARM or IDE with the x86 ISO.
-Storage is plaintext. This release targets virtual machines. It does not
-boot on Android phones or provide hardware isolation for agents.
+The second worker prints HELLO. Inspect routes with `ps`.
 
-[Boot instructions](https://github.com/Nec0ti/wildlight-os/blob/v0.0.5/README.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.5/docs/TR.md)
+| Flat image | 0.0.5 | 0.0.6 |
+|---|---:|---:|
+| x86-64 | 35,840 B | 41,288 B |
+| ARM64 | 35,760 B | 42,168 B |
+
+24 unit tests passed. QEMU traces confirmed access faults on x86-64,
+Cortex-A53 and Cortex-A72. All seven boot formats passed. Four idle
+workers produced zero timer interrupts in five seconds on each CPU.
+Physical power draw remains unmeasured.
+
+Only built-in workers use hardware isolation. Agent scripts still run in
+the kernel interpreter. No arbitrary native binaries or preemptive processes.
+FS v1 is unchanged. Back up your data volume before booting.
+
+[IPC details](https://github.com/Nec0ti/wildlight-os/blob/v0.0.6/docs/IPC.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.6/docs/TR.md)

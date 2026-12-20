@@ -222,3 +222,165 @@ pub fn service() {
 pub fn wait() {
     unsafe { asm!("sti; hlt; cli", options(nostack)) }
 }
+
+// Fixed, stackless workers. The low 2 MiB identity leaf remains supervisor-only.
+// Page table 0x9000 exposes a read-only code page and one private NX page.
+global_asm!(
+    r#"
+.section .worker,"ax"
+ mov edx,0x401000
+ cmp edi,2
+ je 4f
+ cmp edi,3
+ je 5f
+ cmp edi,4
+ je 6f
+ inc dword ptr [rdx+96]
+ test edi,edi
+ jz 3f
+1:
+ mov al,[rdx]
+ sub al,97
+ cmp al,25
+ ja 2f
+ sub byte ptr [rdx],32
+2:
+ inc edx
+ dec esi
+ jnz 1b
+3:
+ int 128
+ ud2
+4: mov eax,[0x10000]
+ jmp 3b
+5: mov byte ptr [0x400000],0
+ jmp 3b
+6: mov eax,[0x2a000]
+ jmp 3b
+
+.text
+.global enter_worker
+enter_worker:
+ push rbp
+ push rbx
+ push r12
+ push r13
+ push r14
+ push r15
+ mov [0x6104],rsp
+ push 0x1b
+ push 0x402000
+ push 2
+ push 0x23
+ push 0x400000
+ xor eax,eax
+ xor ebx,ebx
+ xor ecx,ecx
+ xor edx,edx
+ xor ebp,ebp
+ xor r8d,r8d
+ xor r9d,r9d
+ xor r10d,r10d
+ xor r11d,r11d
+ xor r12d,r12d
+ xor r13d,r13d
+ xor r14d,r14d
+ xor r15d,r15d
+ iretq
+.global worker_done
+worker_done:
+ mov eax,1
+ jmp 7f
+.global worker_fault
+worker_fault:
+ test byte ptr [rsp+16],3
+ jz 8f
+ xor eax,eax
+7:
+ cld
+ mov dx,16
+ mov ss,dx
+ mov ds,dx
+ mov es,dx
+ mov rsp,[0x6104]
+ pop r15
+ pop r14
+ pop r13
+ pop r12
+ pop rbx
+ pop rbp
+ ret
+8: cli
+ hlt
+ jmp 8b
+"#
+);
+extern "C" {
+    fn enter_worker(kind: usize, len: usize) -> usize;
+    fn worker_done();
+    fn worker_fault();
+    static worker_start: u8;
+    static worker_end: u8;
+}
+unsafe fn user_init() {
+    let gdt = [
+        0u64,
+        0x00af9a000000ffff,
+        0x00cf92000000ffff,
+        0x00cff2000000ffff,
+        0x00affa000000ffff,
+        0x0000890061000067,
+        0,
+    ];
+    core::ptr::copy_nonoverlapping(gdt.as_ptr(), 0x6000 as *mut u64, 7);
+    core::ptr::write_bytes(0x6100 as *mut u8, 0, 104);
+    write_volatile(0x6166 as *mut u16, 104);
+    let gdtr = [55u16, 0x6000, 0, 0, 0];
+    asm!("lgdt [{}]","ltr ax",in(reg)gdtr.as_ptr(),in("ax")40u16,options(nostack));
+    for (vector, f, attr) in [
+        (128, worker_done as *const (), 0xee00),
+        (14, worker_fault as *const (), 0x8e00),
+    ] {
+        let entry = (0x4000 + vector * 16) as *mut u64;
+        let addr = f as u64;
+        write_volatile(
+            entry,
+            (addr & 65535) | (8 << 16) | ((attr as u64) << 32) | ((addr & 0xffff0000) << 32),
+        );
+        write_volatile(entry.add(1), 0);
+    }
+    core::ptr::write_bytes(0x9000 as *mut u64, 0, 512);
+    write_volatile(0x1000 as *mut u64, 0x2007);
+    write_volatile(0x2000 as *mut u64, 0x3007);
+    write_volatile(0x3010 as *mut u64, 0x9007);
+    // Pack the image tightly. Only expose an isolated, zero-padded copy.
+    let src = core::ptr::addr_of!(worker_start);
+    let size = core::ptr::addr_of!(worker_end) as usize - src as usize;
+    let code = 0xa000 as *mut u8;
+    core::ptr::write_bytes(code, 0, 4096);
+    core::ptr::copy_nonoverlapping(src, code, size);
+
+    write_volatile(0x9000 as *mut u64, 0xa000u64 | 5);
+    asm!("rdmsr","or eax,0x800","wrmsr","mov rax,cr3","mov cr3,rax",in("ecx")0xc0000080u32,out("eax")_,out("edx")_,options(nostack));
+}
+pub fn dispatch(page: &mut [u8; 4096], kind: usize, n: usize) -> bool {
+    unsafe {
+        if n == 0
+            || n > 96
+            || page.as_ptr() as usize % 4096 != 0
+            || core::arch::x86_64::__cpuid(0x80000001).edx & (1 << 20) == 0
+        {
+            return false;
+        }
+        if read_volatile(0x3010 as *const u64) == 0 {
+            user_init()
+        }
+        let pte = 0x9008 as *mut u64;
+        write_volatile(pte, page.as_mut_ptr() as u64 | 7 | (1 << 63));
+        asm!("invlpg [0x401000]", options(nostack));
+        let result = enter_worker(kind, n);
+        write_volatile(pte, 0);
+        asm!("invlpg [0x401000]", options(nostack));
+        result == 1
+    }
+}

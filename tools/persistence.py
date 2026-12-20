@@ -5,13 +5,15 @@ from tempfile import TemporaryDirectory
 from shutil import copyfile
 import os, select, subprocess, time
 
-base = 'dist/wildlight-0.0.5-x86_64'
+base = 'dist/wildlight-0.0.6-x86_64'
 
 @contextmanager
-def boot(disk,fmt,cd=False):
+def boot(disk,fmt,cd=False,trace=None):
     args=['-cdrom',base+'.iso','-boot','d'] if cd else []
     if disk:
         args+=['-drive',f'file={disk},format={fmt},if=ide,index=0']
+    if trace:
+        args+=['-d','int','-D',str(trace)]
     p=subprocess.Popen(['qemu-system-x86_64','-m','16','-no-reboot','-monitor','none',
                         '-display','none','-serial','stdio',*args],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     def rpc(cmd,expect=''):
@@ -20,7 +22,7 @@ def boot(disk,fmt,cd=False):
             p.stdin.flush()
         reply=b''
         until=time.monotonic()+6
-        while not reply.endswith(b'wl> '):
+        while not reply.endswith(b'wl> ') or (cmd and cmd.encode()+b'\r\n' not in reply):
             assert select.select([p.stdout],[],[],max(0,until-time.monotonic()))[0],(cmd,reply)
             block=os.read(p.stdout.fileno(),4096)
             assert block,(cmd,reply)
@@ -43,11 +45,11 @@ if __name__ == '__main__':
         for fmt in ['img','qcow2','vdi','vmdk','iso']:
             cd=fmt=='iso'
             driver='raw' if fmt in ['img','iso'] else fmt
-            copyfile('dist/wildlight-0.0.5-data.img' if cd else base+'.'+fmt,disk)
+            copyfile('dist/wildlight-0.0.6-data.img' if cd else base+'.'+fmt,disk)
             with boot(disk,driver,cd) as (run,banner):
                 assert b'IDE persistent' in banner,banner
                 run('ls /','/memory/')
-                run('cat /system/config.json','0.0.5')
+                run('cat /system/config.json','0.0.6')
                 save(run,'write /user/identity.md elvi')
                 save(run,'append /user/identity.md wildlight')
                 save(run,'write /tmp/session temporary')

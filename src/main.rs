@@ -1,6 +1,8 @@
 #![no_std]
 #![no_main]
+mod ata;
 mod engine;
+mod fs;
 use core::{
     arch::{asm, global_asm},
     fmt::{self, Write},
@@ -159,16 +161,48 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.1                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.2                         ELVI");
     con.ink = 0x0700;
-    line!("  x86_64  +  RAM only  +  local intents      type help");
     let mut mem = Memory::new();
+    let mut volume = fs::Fs::new();
+    if let Err(e) = volume.mount(ata::read) {
+        line!("Mount error: {}. Writes disabled.", e);
+    }
+    if !volume.disk && !volume.blocked {
+        for (path, value) in [
+            ("/system/config.json", r#"{"version":"0.0.2"}"#),
+            ("/system/permissions.json", r#"{"confirm":true}"#),
+            ("/user/identity.md", ""),
+            ("/user/preferences.md", ""),
+            ("/user/habits.md", ""),
+            ("/user/relationships.md", ""),
+        ] {
+            volume.prepare(path, Some(value)).unwrap();
+            volume.confirm(|_, _| false).unwrap();
+        }
+    }
+    if volume.degraded {
+        line!("Recovered from damaged sector copy");
+    }
+    if volume.disk {
+        for file in volume.files().filter(|s| s[8] < 16) {
+            mem.restore(file[12], fs::text(file))
+        }
+    }
+    let mode = if volume.blocked {
+        "READ ONLY"
+    } else if volume.disk {
+        "IDE persistent"
+    } else {
+        "RAM only"
+    };
+    line!("  Wildlight FS 1  +  {}  +  type help", mode);
     let mut prev_cr = false;
     loop {
         con.ink = 0x0a00;
         write!(con, "wl> ").unwrap();
         con.ink = 0x0f00;
-        let mut buf = [0u8; 112];
+        let mut buf = [0u8; 512];
         let mut n = 0;
         let mut bad = false;
         loop {
@@ -197,6 +231,7 @@ pub extern "C" fn start() -> ! {
         con.byte(10);
         con.ink = 0x0700;
         if bad {
+            volume.cancel();
             mem.cancel();
             line!("Input rejected");
             continue;
@@ -204,10 +239,12 @@ pub extern "C" fn start() -> ! {
         let cmd = core::str::from_utf8(&buf[..n]).unwrap().trim();
         match cmd {
             "help" => {
-                line!("note TEXT | task TEXT | mark | yes | cancel | ls | clear | info | halt")
+                line!("note TEXT | task TEXT | mark | yes | cancel | ls | clear | info | halt");
+                line!("tree | ls /DIR | cat /PATH | write or append /PATH TEXT | rm /PATH | df")
             }
             "info" => line!(
-                "Wildlight OS 0.0.1  COM1 115200  RAM entries {}/16",
+                "Wildlight OS 0.0.2  COM1 115200  {} entries {}/16",
+                mode,
                 mem.list().len()
             ),
             "ls" => {
@@ -215,15 +252,90 @@ pub extern "C" fn start() -> ! {
                     line!("{} {:?} {}", i + 1, e.kind, e.text())
                 }
             }
-            "yes" => {
-                if mem.commit() {
-                    line!("Saved")
+            "df" => line!(
+                "{} files | 428 bytes/file | {} | blocked={}",
+                volume.files().count(),
+                mode,
+                volume.blocked
+            ),
+            "tree" => {
+                for dir in fs::DIRS {
+                    line!("{}/", dir);
+                    for s in volume
+                        .files()
+                        .filter(|s| fs::name(s).rsplit_once('/').unwrap().0 == *dir)
+                    {
+                        line!("  {}", fs::name(s))
+                    }
+                }
+            }
+            x if x.starts_with("ls ") => {
+                let dir = x[3..].trim().trim_end_matches('/');
+                if !dir.is_empty() && !fs::DIRS.contains(&dir) {
+                    line!("No directory");
+                    continue;
+                }
+                for d in fs::DIRS {
+                    if d.rsplit_once('/').unwrap().0 == dir {
+                        line!("{}/", d)
+                    }
+                }
+                for f in volume.files() {
+                    if fs::name(f).rsplit_once('/').unwrap().0 == dir {
+                        line!("{}", fs::name(f))
+                    }
+                }
+            }
+            x if x.starts_with("cat ") => match volume.find(x[4..].trim()) {
+                Some(s) => line!("{}", fs::text(s)),
+                None => line!("File not found"),
+            },
+            x if x.starts_with("write ") || x.starts_with("append ") || x.starts_with("rm ") => {
+                mem.cancel();
+                volume.cancel();
+                let (verb, rest) = x.split_once(' ').unwrap();
+                let (path, value) = if verb == "rm" {
+                    (rest.trim(), None)
                 } else {
-                    line!("Nothing pending")
+                    let Some((p, v)) = rest.trim().split_once(' ') else {
+                        line!("Missing text");
+                        continue;
+                    };
+                    (p, Some(v))
+                };
+                match if verb == "append" {
+                    volume.append(path, value.unwrap())
+                } else {
+                    volume.prepare(path, value)
+                } {
+                    Ok(()) => line!("{} {} [yes/cancel]", verb, path),
+                    Err(e) => line!("Rejected: {}", e),
+                }
+            }
+            "yes" => {
+                if let Some(e) = mem.pending() {
+                    let k = match e.kind {
+                        engine::Kind::Note => 1,
+                        engine::Kind::Task => 2,
+                        engine::Kind::Mark => 3,
+                    };
+                    volume.stage_entry(mem.list().len(), k, e.text());
+                }
+                match volume.confirm(ata::write) {
+                    Ok(true) => {
+                        mem.commit();
+                        line!("Saved")
+                    }
+                    Ok(false) => line!("Nothing pending"),
+                    Err(e) => {
+                        mem.cancel();
+                        line!("Error: {}", e)
+                    }
                 }
             }
             "cancel" => {
                 mem.cancel();
+                volume.cancel();
                 line!("Cancelled")
             }
             "clear" => con.clear(),
@@ -232,10 +344,13 @@ pub extern "C" fn start() -> ! {
                 stop()
             }
             "" => {}
-            other => match mem.propose(other) {
-                Ok(e) => line!("{:?} {} [yes/cancel]", e.kind, e.text()),
-                Err(msg) => line!("Rejected: {}", msg),
-            },
+            other => {
+                volume.cancel();
+                match mem.propose(other) {
+                    Ok(e) => line!("{:?} {} [yes/cancel]", e.kind, e.text()),
+                    Err(msg) => line!("Rejected: {}", msg),
+                }
+            }
         }
     }
 }

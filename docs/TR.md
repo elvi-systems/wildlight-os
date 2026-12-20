@@ -1,28 +1,48 @@
-# Wildlight OS 0.0.1 · İlk Işık
+# Wildlight OS 0.0.2 · Afterglow
 
-[ISO ve diğer imajlar](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.1)
+[İndirmeler](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.2)
 
-x86-64 sanal makine, klasik BIOS ve 16 MiB RAM ile denendi.
-ISO dosyasını sanal CD sürücüsüne tak. UEFI kapalı olmalı.
-Telefona veya ESP32'ye yükleme. Fiziksel diske yazma.
+Klasik BIOS ve 16 MiB RAM ile x86-64 QEMU'da denendi. Telefon ve ESP32
+desteği yok. Diskler şifresiz. Gerçek kişisel bilgilerini kullanma.
+
+## Kalıcı kullanım
+
+QCOW2 dosyasını indir. İlk komutla bir kez çalışma kopyası oluştur.
+Sonraki açılışlarda yalnızca ikinci komutu kullan.
 
 ```sh
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.1-x86_64.iso
+cp -n wildlight-0.0.2-x86_64.qcow2 benim.qcow2
+qemu-system-x86_64 -m 16 -drive file=benim.qcow2,format=qcow2,if=ide,index=0
 ```
 
-Önce `task pil testi`, sonra `yes`, ardından `ls` yaz.
-`cancel` bekleyen öneriyi iptal eder. `info` doluluk bilgisini,
-`help` komutları gösterir. Kayıtlar yalnızca RAM'de tutulur.
+ISO tek başına geçici çalışır. Kalıcılık için ISO ile data.img dosyasını
+birlikte indir. Her açılışta aynı benim.img dosyasını kullan.
 
-İlk sürüm elle yazılan komutları kurallarla işler. Yapay zekâ modeli,
-kalıcı dosya sistemi ve Android bağlantısı henüz yok.
+```sh
+cp -n wildlight-0.0.2-data.img benim.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.2-x86_64.iso \
+  -drive file=benim.img,format=raw,if=ide,index=0
+```
 
-## Elvi Community License 1.0 özeti
+Açılışta **IDE persistent** görmelisin. Snapshot kullanma. Fiziksel disk
+bağlama. Çalışma kopyanı derlemenin yenilediği dist klasörü dışında tut.
 
-Kodu inceleyebilir, değiştirebilir ve ticari ürünlerde kullanabilirsin.
-Dağıttığın değişikliklerin düzenlenebilir kaynaklarını aynı lisansla
-alıcıya sağlamalısın. Kapsanan cihazlarda tamir ve değiştirilmiş yazılım
-kurma imkânı korunmalı. Yerel özellikler zorunlu aboneliğe bağlanamaz.
-Kullanıcı verisini dışa aktarabilmeli ve üçüncü tarafa iletim için onay
-vermelidir. Bağlayıcı koşullar [İngilizce lisans metninde](../LICENSE).
-Bu özel lisans hukukçu incelemesinden geçmedi.
+```text
+tree
+write /user/identity.md elvi
+yes
+note ilk kayit
+yes
+task pil testi
+yes
+halt
+```
+
+QEMU'yu kapatıp aynı diskle aç. `cat /user/identity.md` ve `ls` ile doğrula.
+`append` yeni satır ekler. `rm` dosya siler. `cancel` bekleyen işlemi iptal eder.
+`/tmp` her açılışta temizlenir. Kalıcı dosyalar [Linux üzerinde dışarı
+aktarılabilir](FS.md). Kabuk şimdilik ASCII kabul eder.
+
+[Elvi Community License 1.0](../LICENSE) ticari kullanıma izin verir.
+Dağıtılan değişikliklerin düzenlenebilir kaynağı aynı lisansla alıcıya
+sağlanmalıdır. Özel lisans hukukçu incelemesinden geçmedi.

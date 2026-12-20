@@ -62,6 +62,23 @@ impl Memory {
         self.pending = Some(e);
         Ok(e)
     }
+    pub fn pending(&self) -> Option<Entry> {
+        self.pending
+    }
+    pub fn restore(&mut self, k: u8, s: &str) {
+        let mut e = Entry {
+            kind: match k {
+                1 => Kind::Note,
+                2 => Kind::Task,
+                _ => Kind::Mark,
+            },
+            data: [0; 96],
+            len: s.len(),
+        };
+        e.data[..s.len()].copy_from_slice(s.as_bytes());
+        self.entries[self.count] = e;
+        self.count += 1;
+    }
     pub fn cancel(&mut self) {
         self.pending = None
     }

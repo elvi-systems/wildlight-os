@@ -1,6 +1,6 @@
 # Wildlight OS
 
-**0.0.10 · Relay** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.10) | [Türkçe](docs/TR.md)
+**0.0.10 · Beacon** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.10) | [Türkçe](docs/TR.md)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research.
 AArch64 QEMU virt and x86-64 legacy BIOS share the scheduler,

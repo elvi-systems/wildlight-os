@@ -1,4 +1,4 @@
-## Relay
+## Beacon
 
 A bounded UDP socket, DHCPv4 acquisition and single-question DNS A lookups
 for the trusted controller on isolated /24 links. Network off at boot.

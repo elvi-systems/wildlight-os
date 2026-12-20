@@ -1,4 +1,4 @@
-# Wildlight OS 0.0.10 · Relay
+# Wildlight OS 0.0.10 · Beacon
 
 [İndirmeler](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.10)
 

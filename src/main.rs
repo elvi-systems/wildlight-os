@@ -39,7 +39,7 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.9                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.10                         ELVI");
     con.ink = 0x0700;
     // Both boards reserve 64 KiB outside the image and stack for one CPU.
     let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
@@ -58,7 +58,7 @@ pub extern "C" fn start() -> ! {
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.9"}"#),
+            ("/system/config.json", r#"{"version":"0.0.10"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -211,6 +211,65 @@ pub extern "C" fn start() -> ! {
         }
         let cmd = core::str::from_utf8(&buf[..n]).unwrap().trim();
         match cmd {
+            s if s == "socket"
+                || s.starts_with("socket ")
+                || s == "dhcp"
+                || s.starts_with("dns ") =>
+            {
+                use core::net::Ipv4Addr;
+                let Some(dev) = nic.as_mut() else {
+                    line!("Network off");
+                    continue;
+                };
+                let timed = network.active() || queue.is_some();
+                if s == "dhcp" && network.active() {
+                    line!("Busy");
+                    continue;
+                }
+                let u = &mut network.udp;
+                if s == "socket" {
+                    line!(
+                        "{} ip={} dns={} lease={} answer={}",
+                        u.result,
+                        Ipv4Addr::from(u.ip),
+                        Ipv4Addr::from(u.dns),
+                        u.lease,
+                        Ipv4Addr::from(u.answer)
+                    )
+                } else if s == "socket recv" {
+                    let (addr, port) = (u.from, u.source);
+                    if let Some(bytes) = u.recv() {
+                        write!(con, "{}:{} ", Ipv4Addr::from(addr), port).unwrap();
+                        for v in bytes {
+                            write!(con, "{:02x}", v).unwrap()
+                        }
+                        con.byte(10)
+                    } else {
+                        line!("Empty")
+                    }
+                } else if s == "socket close" {
+                    u.close();
+                    line!("Closed")
+                } else if let Some(p) = s.strip_prefix("socket bind ") {
+                    if u.bind(p.parse().unwrap_or(0)) {
+                        line!("Bound")
+                    } else {
+                        line!("Rejected")
+                    }
+                } else if let Some(len) = u.start(s, &mut frame, dev.mac, count(0)) {
+                    dev.send(&frame[..len]);
+                    line!("Queued")
+                } else {
+                    line!("Rejected")
+                }
+                if !timed && network.active() {
+                    enable_timer();
+                    last_tick = count(0);
+                    arm()
+                } else if timed && !network.active() && queue.is_none() {
+                    park()
+                }
+            }
             "help" => {
                 line!("note TEXT | task TEXT | mark | yes | cancel | ls | clear | info | halt");
                 line!("tree | ls /DIR | cat /PATH | write or append /PATH TEXT | rm /PATH | df");
@@ -219,6 +278,7 @@ pub extern "C" fn start() -> ! {
                     "ps | spawn echo/upper | stop PID | link FROM TO | unlink PID | send PID TEXT"
                 );
                 line!("net | net on | net off");
+                line!("dhcp | dns HOST | socket [bind PORT|recv|send IP PORT TEXT|close]");
                 line!("watchdog | batch show /agents/NAME ... | diagnostics: spin resume");
                 line!("abi | run /agents/NAME [read=/path] [show] [note] [task] [mark]")
             }
@@ -321,7 +381,10 @@ pub extern "C" fn start() -> ! {
                     nic = nic::Nic::open()
                 }
                 if nic.is_some() {
-                    line!("VirtIO 10.0.2.15 TCP echo 8080")
+                    line!(
+                        "VirtIO {} TCP echo 8080",
+                        core::net::Ipv4Addr::from(network.udp.ip)
+                    )
                 } else {
                     line!("No compatible VirtIO NIC")
                 }
@@ -339,7 +402,8 @@ pub extern "C" fn start() -> ! {
             "net" => {
                 if let Some(dev) = nic.as_ref() {
                     line!(
-                        "10.0.2.15:8080 {} rx={} tx={} drop={} irq={}",
+                        "{}:8080 {} rx={} tx={} drop={} irq={}",
+                        core::net::Ipv4Addr::from(network.udp.ip),
                         network.state(),
                         dev.received,
                         dev.sent,
@@ -465,7 +529,7 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.9  {}  {} entries {}/16",
+                "Wildlight OS 0.0.10  {}  {} entries {}/16",
                 PORT,
                 mode,
                 mem.list().len()

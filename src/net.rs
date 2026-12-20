@@ -42,7 +42,10 @@ enum Phase {
     Open,
     Last,
 }
+#[path = "datagram.rs"]
+pub mod datagram;
 pub struct Stack {
+    pub udp: datagram::Udp,
     phase: Phase,
     peer: [u8; 4],
     port: u16,
@@ -59,6 +62,7 @@ impl Stack {
     pub fn new() -> Self {
         Self {
             phase: Phase::Listen,
+            udp: datagram::Udp::new(),
             peer: [0; 4],
             port: 0,
             seq: 0x547100,
@@ -72,7 +76,7 @@ impl Stack {
         }
     }
     pub fn active(&self) -> bool {
-        self.phase != Phase::Listen
+        self.phase != Phase::Listen || self.udp.busy()
     }
     pub fn state(&self) -> &'static str {
         match self.phase {
@@ -87,7 +91,8 @@ impl Stack {
         self.len = 0
     }
     pub fn tick(&mut self, now: u64) -> Option<&[u8]> {
-        if !self.active() || now < self.due {
+        self.udp.tick(now);
+        if self.phase == Phase::Listen || now < self.due {
             return None;
         }
         if self.len == 0 || self.retries == 3 {
@@ -107,7 +112,13 @@ impl Stack {
             return None;
         }
         if get(b, 12) == 0x806 {
-            if b[14..22] != [0, 1, 8, 0, 6, 4, 0, 1] || b[38..42] != IP || b[22..28] != b[6..12] {
+            if get(b, 20) == 2 {
+                return self.udp.arp(b, mac);
+            }
+            if b[14..22] != [0, 1, 8, 0, 6, 4, 0, 1]
+                || b[38..42] != self.udp.ip
+                || b[22..28] != b[6..12]
+            {
                 return None;
             }
             b.copy_within(6..12, 0);
@@ -115,15 +126,13 @@ impl Stack {
             put(b, 20, 2);
             b.copy_within(22..32, 32);
             b[22..28].copy_from_slice(&mac);
-            b[28..32].copy_from_slice(&IP);
+            b[28..32].copy_from_slice(&self.udp.ip);
             return Some(42);
         }
         if get(b, 12) != 0x800
-            || b[..6] != mac
             || b[14] != 0x45
             || get(b, 20) & 0xbfff != 0
             || b[22] == 0
-            || b[30..34] != IP
             || check(&b[14..34], 0) != 0
         {
             return None;
@@ -133,12 +142,21 @@ impl Stack {
             || len + 14 > n
             || b[26] == 0
             || b[26] >= 224
-            || b[26..30] == IP
+            || b[26..30] == self.udp.ip
         {
             return None;
         }
         let src: [u8; 4] = b[26..30].try_into().ok()?;
         let proto = b[23];
+        if proto == 17 {
+            return self.udp.input(&mut b[..len + 14], mac, src);
+        }
+        if b[..6] != mac
+            || b[30..34] != self.udp.ip
+            || matches!(self.udp.result, "discover" | "request")
+        {
+            return None;
+        }
         if proto == 1 {
             if get(b, 34) != 0x800 || check(&b[34..14 + len], 0) != 0 {
                 return None;
@@ -161,7 +179,7 @@ impl Stack {
         b[14] = 0x45;
         b[22] = 64;
         b[23] = proto;
-        b[26..30].copy_from_slice(&IP);
+        b[26..30].copy_from_slice(&self.udp.ip);
         b[30..34].copy_from_slice(&src);
         let mut out = len;
         let mut track = false;

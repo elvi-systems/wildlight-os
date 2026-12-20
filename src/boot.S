@@ -1,4 +1,4 @@
-# BIOS boot sector. Load kernel below 128 KiB from floppy or fixed disk.
+# BIOS boot sector. Load kernel below 188 KiB from floppy or fixed disk.
 .code16
 .global _start
 _start:

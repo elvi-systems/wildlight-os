@@ -181,7 +181,7 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     stop()
 }
 
-pub const ARENA: usize = 0x20000;
+pub const ARENA: usize = 0x32000;
 pub const STORAGE: &str = "IDE persistent";
 pub const PORT: &str = "COM1 115200";
 pub fn service() {
@@ -223,7 +223,7 @@ global_asm!(
  jmp 3b
 5: mov byte ptr [0x400000],0
  jmp 3b
-6: mov eax,[0x2a000]
+6: mov eax,[0x3c000]
  jmp 3b
 
 .text

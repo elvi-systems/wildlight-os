@@ -3,7 +3,7 @@
 ## Managed memory
 
 [pages.rs](../src/pages.rs) owns a page-aligned 64 KiB arena at physical
-0x20000..0x30000, between the boot payload and the stack. A linker assertion
+0x32000..0x42000, between the boot payload and the stack. A linker assertion
 guards the lower boundary. First-fit allocation uses a 16-bit bitmap.
 Typed handles release contiguous 4 KiB pages on drop. There is no general
 heap, process isolation, physical RAM discovery or secure wiping.

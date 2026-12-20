@@ -63,7 +63,7 @@ with TemporaryDirectory() as folder:
     assert original==disk.read_bytes()
     log=trace.read_text()
     assert re.search(r'v=80 .*cpl=3',log)
-    for code,addr in [('0005','10000'),('0007','400000'),('0005','2a000')]:
+    for code,addr in [('0005','10000'),('0007','400000'),('0005','3c000')]:
         assert re.search(rf'v=0e e={code} .*cpl=3 .*CR2=0+{addr}\b',log)
     print('Ring 3 PASS',flush=True)
     for cpu in ('cortex-a53','cortex-a72'):

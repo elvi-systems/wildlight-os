@@ -1,195 +1,27 @@
 #![no_std]
 #![no_main]
 mod agent;
-mod ata;
+#[cfg(target_arch = "x86_64")]
+#[path = "ata.rs"]
+mod disk;
+#[cfg(target_arch = "aarch64")]
+#[path = "virtio.rs"]
+mod disk;
 mod pages;
 mod scheduler;
 use scheduler::Queue;
 mod engine;
 mod fs;
-use core::{
-    arch::{asm, global_asm},
-    fmt::{self, Write},
-    ptr::{read_volatile, write_volatile},
-};
+use core::fmt::Write;
+#[cfg(target_arch = "x86_64")]
+#[path = "x86.rs"]
+mod platform;
+#[cfg(target_arch = "aarch64")]
+#[path = "arm64.rs"]
+mod platform;
 use engine::Memory;
+use platform::*;
 
-global_asm!(
-    r#"
-.global timer
-timer:
- inc qword ptr [0x5000]
- jmp eoi
-.global serial
-serial:
- inc qword ptr [0x5008]
- jmp eoi
-.global keyboard
-keyboard:
- inc qword ptr [0x5010]
-eoi:
- push rax
- mov al,0x20
- out 0x20,al
- pop rax
- iretq
-.global memcpy
-memcpy:
- mov rax,rdi
- mov rcx,rdx
- rep movsb
- ret
-.global memset
-memset:
- mov r8,rdi
- mov rcx,rdx
- mov eax,esi
- rep stosb
- mov rax,r8
- ret
-"#
-);
-extern "C" {
-    fn timer();
-    fn keyboard();
-    fn serial();
-}
-fn out(port: u16, val: u8) {
-    unsafe { asm!("out dx,al",in("dx")port,in("al")val,options(nomem,nostack)) }
-}
-fn input(port: u16) -> u8 {
-    let val: u8;
-    unsafe { asm!("in al,dx",in("dx")port,out("al")val,options(nomem,nostack)) };
-    val
-}
-fn init() {
-    for (reg, b) in [(1, 0), (3, 128), (0, 1), (1, 0), (3, 3), (2, 7), (4, 3)] {
-        out(0x3f8 + reg, b)
-    }
-    // Stop the inherited periodic BIOS clock. Only one-shot jobs arm PIT 0.
-    out(0x43, 0x30);
-    unsafe {
-        for i in 0..3 {
-            write_volatile((0x5000 as *mut u64).add(i), 0)
-        }
-        for (irq, handler) in [
-            (0, timer as *const ()),
-            (1, keyboard as *const ()),
-            (4, serial as *const ()),
-        ] {
-            let addr = handler as u64;
-            let gate = (0x4200 + irq * 16) as *mut u64;
-            write_volatile(
-                gate,
-                (addr & 65535) | 0x8e0000080000 | ((addr & 0xffff0000) << 32),
-            );
-            write_volatile(gate.add(1), 0);
-        }
-        let idtr = [0x0fffu16, 0x4000, 0, 0, 0];
-        asm!("lidt [{}]",in(reg)idtr.as_ptr(),options(nostack));
-    }
-    for (port, val) in [
-        (0x20, 17),
-        (0xa0, 17),
-        (0x21, 32),
-        (0xa1, 40),
-        (0x21, 4),
-        (0xa1, 2),
-        (0x21, 1),
-        (0xa1, 1),
-        (0x21, 0xed),
-        (0xa1, 255),
-        (0x3f9, 1),
-        (0x3d4, 10),
-        (0x3d5, 32),
-    ] {
-        out(port, val)
-    }
-}
-const VGA: *mut u16 = 0xb8000 as _;
-struct Console {
-    pos: usize,
-    ink: u16,
-}
-impl Console {
-    fn clear(&mut self) {
-        for i in 0..2000 {
-            unsafe { write_volatile(VGA.add(i), 0x0720) }
-        }
-        self.pos = 0
-    }
-    fn byte(&mut self, b: u8) {
-        if b == 10 {
-            self.byte(13)
-        }
-        while input(0x3fd) & 32 == 0 {
-            core::hint::spin_loop()
-        }
-        out(0x3f8, b);
-        match b {
-            13 => {}
-            10 => self.pos += 80 - self.pos % 80,
-            8 => self.pos = self.pos.saturating_sub(1),
-            _ => {
-                unsafe { write_volatile(VGA.add(self.pos), self.ink | b as u16) }
-                self.pos += 1
-            }
-        }
-        if self.pos >= 2000 {
-            unsafe {
-                for i in 0..1920 {
-                    write_volatile(VGA.add(i), read_volatile(VGA.add(i + 80)))
-                }
-                for i in 1920..2000 {
-                    write_volatile(VGA.add(i), 0x0720)
-                }
-            }
-            self.pos = 1920;
-        }
-    }
-}
-impl Write for Console {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        for b in s.bytes() {
-            self.byte(b)
-        }
-        Ok(())
-    }
-}
-fn count(irq: usize) -> u64 {
-    unsafe { read_volatile((0x5000 as *const u64).add(irq)) }
-}
-fn park() {
-    out(0x21, 0xed); // only PS/2 and COM1 while idle
-    out(0x43, 0x30);
-}
-fn enable_timer() {
-    out(0x21, 0xec);
-    // Consume an old edge from BIOS or a cancelled interval before
-    // sampling the starting tick. IRQ0 has highest PIC priority.
-    unsafe { asm!("sti; nop; nop; cli", options(nostack)) }
-}
-fn arm() {
-    let cycles = 59659u16; // 50 ms at 1.193182 MHz
-    out(0x43, 0x30);
-    out(0x40, cycles as u8);
-    out(0x40, (cycles >> 8) as u8)
-}
-fn key() -> Option<u8> {
-    if input(0x3fd) & 1 != 0 {
-        return Some(input(0x3f8));
-    }
-    while input(0x64) & 1 != 0 {
-        let sc = input(0x60) as usize;
-        let keys = b"\0\x1b1234567890-=\x08\tqwertyuiop[]\n\0asdfghjkl;'\x60\0\\zxcvbnm,./\0*\0 ";
-        if let Some(&b) = keys.get(sc) {
-            if b != 0 {
-                return Some(b);
-            }
-        }
-    }
-    None
-}
 #[no_mangle]
 #[link_section = ".text.start"]
 pub extern "C" fn start() -> ! {
@@ -200,23 +32,22 @@ pub extern "C" fn start() -> ! {
     };
     con.clear();
     macro_rules! line{($($arg:tt)*)=>{writeln!(con,$($arg)*).unwrap()}}
-    line!("  W I L D L I G H T    /    0.0.4                         ELVI");
+    line!("  W I L D L I G H T    /    0.0.5                         ELVI");
     con.ink = 0x0700;
-    // Boot image ends below 0x20000. The arena ends at 0x30000,
-    // below the boot stack. Only this CPU owns the reserved region.
-    let pool = pages::Pool::new(unsafe { &mut *(0x20000 as *mut pages::Region) });
+    // Both boards reserve 64 KiB outside the image and stack for one CPU.
+    let pool = pages::Pool::new(unsafe { &mut *(ARENA as *mut pages::Region) });
     let mut mem = pool.own(Memory::new()).unwrap();
     let mut volume = pool.own(fs::Fs::new()).unwrap();
     let mut queue: Option<pages::Owned<Queue>> = None;
     let mut next_id = 1u32;
     let mut last_tick = 0;
 
-    if let Err(e) = volume.mount(ata::read) {
+    if let Err(e) = volume.mount(disk::read) {
         line!("Mount error: {}. Writes disabled.", e);
     }
     if !volume.disk && !volume.blocked {
         for (path, value) in [
-            ("/system/config.json", r#"{"version":"0.0.4"}"#),
+            ("/system/config.json", r#"{"version":"0.0.5"}"#),
             ("/system/permissions.json", r#"{"confirm":true}"#),
             ("/user/identity.md", ""),
             ("/user/preferences.md", ""),
@@ -243,7 +74,7 @@ pub extern "C" fn start() -> ! {
     let mode = if volume.blocked {
         "READ ONLY"
     } else if volume.disk {
-        "IDE persistent"
+        STORAGE
     } else {
         "RAM only"
     };
@@ -258,7 +89,7 @@ pub extern "C" fn start() -> ! {
         let mut bad = false;
         loop {
             // Give pending IRQs a chance between input bytes even under load.
-            unsafe { asm!("sti; nop; cli", options(nostack)) };
+            service();
             let now = count(0);
             if now != last_tick {
                 last_tick = now;
@@ -267,7 +98,7 @@ pub extern "C" fn start() -> ! {
                     while let Some(job) = q.pop_due(now) {
                         let mut result = job.message();
                         if let Some(index) = job.audit {
-                            if !volume.check_group(index as usize, ata::read) {
+                            if !volume.check_group(index as usize, disk::read) {
                                 q.remove(job.id);
                                 result = "audit mismatch";
                             } else if index < 14 {
@@ -294,9 +125,8 @@ pub extern "C" fn start() -> ! {
                 }
             }
             let Some(b) = key() else {
-                // Interrupts stay masked from the readiness check to STI.
-                // STI's shadow guarantees that HLT executes before delivery.
-                unsafe { asm!("sti; hlt; cli", options(nostack)) };
+                // Each board preserves pending interrupts across the idle transition.
+                wait();
                 continue;
             };
             let skip = prev_cr && b == 10;
@@ -440,7 +270,7 @@ pub extern "C" fn start() -> ! {
                 mem.cancel();
                 volume.cancel();
                 if x == "audit" && (!volume.disk || volume.blocked) {
-                    line!("No healthy IDE volume");
+                    line!("No healthy volume");
                     continue;
                 }
                 let Some((ms, msg)) = (if x == "audit" {
@@ -500,7 +330,8 @@ pub extern "C" fn start() -> ! {
                 }
             }
             "info" => line!(
-                "Wildlight OS 0.0.4  COM1 115200  {} entries {}/16",
+                "Wildlight OS 0.0.5  {}  {} entries {}/16",
+                PORT,
                 mode,
                 mem.list().len()
             ),
@@ -578,7 +409,7 @@ pub extern "C" fn start() -> ! {
                     };
                     volume.stage_entry(mem.list().len(), k, e.text());
                 }
-                match volume.confirm(ata::write) {
+                match volume.confirm(disk::write) {
                     Ok(true) => {
                         mem.commit();
                         line!("Saved")
@@ -611,40 +442,6 @@ pub extern "C" fn start() -> ! {
         }
     }
 }
-fn stop() -> ! {
-    loop {
-        unsafe { asm!("cli; hlt") }
-    }
-}
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
-    out(0x3f8, b'!');
-    stop()
-}
-global_asm!(
-    r#"
-.global bcmp
-bcmp:
- xor eax,eax
- mov rcx,rdx
- repe cmpsb
- setne al
- ret
-.global memmove
-memmove:
- cmp rdi,rsi
- jbe memcpy
- mov rax,rdi
- mov rcx,rdx
- lea rdi,[rdi+rdx-1]
- lea rsi,[rsi+rdx-1]
- std
- rep movsb
- cld
- ret
-"#
-);
-
 // Carry license text in every image, including the flat kernel.
 const LICENSES: &str = concat!(
     "\n",

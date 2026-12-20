@@ -1,6 +1,7 @@
 # Wildlight FS v1
 
-Fixed 512-byte sectors. The primary IDE master is accessed via ATA PIO.
+Fixed 512-byte sectors. x86 uses ATA PIO on the primary IDE master.
+ARM64 uses a modern VirtIO MMIO block device.
 LBA 255 starts with WILDLIGHT-FS-01! and ends in CRC32. Missing or
 unrecognized headers select volatile mode. No implicit formatting occurs.
 

@@ -1,22 +1,45 @@
 # Wildlight OS
 
-**0.0.4 · Threshold** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.4) | [Türkçe](docs/TR.md)
+**0.0.5 · Daybreak** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.5) | [Türkçe](docs/TR.md)
 
-Wildlight is a freestanding Rust OS from Elvi for local agent research. It boots a
-36,280 byte flat kernel (license notices included) on x86-64 legacy BIOS.
-This release introduces [Agent ABI v1](docs/AGENTS.md), a bounded script
-interpreter with five permission-checked calls. The v1 disk format is unchanged.
-The console operator is trusted. There is no hardware process isolation.
+Wildlight is a freestanding Rust OS from Elvi for local agent research.
+AArch64 QEMU virt and x86-64 legacy BIOS share the scheduler,
+[Agent ABI v1](docs/AGENTS.md) and v1 disk format. The console operator
+is trusted. There is no hardware process isolation.
+
+## ARM64 boot and persistence
+
+Download the ARM64 ELF and data.img. Make a working copy once. Never
+attach the same writable disk to two running VMs.
+
+```sh
+cp -n wildlight-0.0.5-data.img mine.img
+qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a53 -smp 1 -m 16 -nic none -nographic \
+  -kernel wildlight-0.0.5-aarch64.elf -global virtio-mmio.force-legacy=false \
+  -drive file=mine.img,format=raw,if=none,id=wl -device virtio-blk-device,drive=wl
+```
+
+Look for **VirtIO persistent**. Try `note hello`, then `yes`. Exit with
+Ctrl+A then X. Restart and check `ls`. The .bin also works with -kernel.
+Missing, read-only or unrecognized disks select **RAM only**.
+
+The port targets one EL1 CPU with a fixed board map, PL011 serial and
+GICv2. WFI waits for interrupts. A 50 ms one-shot runs while jobs exist.
+VirtIO MMIO uses bounded polling during requests and flushes and reads
+back each write. On QEMU 11.1.2, both ARM images registered zero timer
+interrupts in five idle seconds after jobs stopped. No physical power
+measurements yet. The shared-volume test writes on Cortex-A53 and x86,
+then reads back on Cortex-A72.
 
 ![Actual QEMU VGA frame from the ISO and IDE data disk test](docs/boot.png)
 
-## Boot and keep your files
+## x86-64 boot and persistence
 
 Use QEMU with 16 MiB RAM. Download the QCOW2 and **make a working copy once**.
 Start it with the second command on subsequent runs.
 
 ```sh
-cp -n wildlight-0.0.4-x86_64.qcow2 mine.qcow2
+cp -n wildlight-0.0.5-x86_64.qcow2 mine.qcow2
 qemu-system-x86_64 -m 16 -drive file=mine.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -24,8 +47,8 @@ For the ISO, attach the separate **data.img** as primary IDE master.
 The ISO on its own uses RAM. Keep the same working disk across restarts.
 
 ```sh
-cp -n wildlight-0.0.4-data.img mine.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.4-x86_64.iso \
+cp -n wildlight-0.0.5-data.img mine.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.5-x86_64.iso \
   -drive file=mine.img,format=raw,if=ide,index=0
 ```
 
@@ -39,12 +62,13 @@ Release checksums apply to pristine files only.
 |---|---|
 | x86_64.img, qcow2, vdi, vmdk | Bootable IDE disks with writable storage |
 | x86_64.iso | El Torito CD, optional persistent data disk |
-| data.img | Empty seeded data volume for ISO boot, not bootable alone |
-| elf, bin | Kernel development files requiring the loader |
+| data.img | Empty seeded data volume for ISO or ARM boot, not bootable alone |
+| aarch64.elf, aarch64.bin | Direct boot on QEMU virt |
+| x86_64.elf, x86_64.bin | Kernel development files requiring the loader |
 | SHA256SUMS | Run sha256sum -c --ignore-missing SHA256SUMS before use |
 
 Append `-display none -serial stdio` for COM1. Exit serial QEMU with Ctrl+A then X.
-VGA input supports basic US PS/2 keys. Use printable ASCII. No UEFI, ARM,
+VGA input supports basic US PS/2 keys. Use printable ASCII. No UEFI,
 Android or ESP32 target yet.
 
 ## Try the agent boundary
@@ -127,8 +151,15 @@ GNU binutils, Bash, coreutils, xorriso, QEMU with qemu-img and Python 3.
 The host toolchain links Rust core into a freestanding kernel with a custom
 linker script. The build does not need a package registry.
 
+For ARM install ld.lld, llvm-objcopy and qemu-system-aarch64.
+Use `rustup target add aarch64-unknown-none-softfloat` or provide
+ARM_SYSROOT pointing at a matching Rust sysroot. Build in this order
+for a combined checksum manifest.
+
 ```sh
 ./build.sh
+./arm64.sh
+python3 -B tools/arm.py
 tools/units.sh
 python3 tools/runtime.py
 python3 tools/persistence.py

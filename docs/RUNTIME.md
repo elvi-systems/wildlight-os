@@ -54,7 +54,7 @@ file store and used no additional managed pages. Peak managed usage during
 the PS/2 demo was 10/16 pages. Stack memory is separate. The interpreter
 runs synchronously on request and creates no polling job.
 
-The current **tools/runtime.py --compare** compares 0.0.3 and 0.0.4 raw
+At v0.0.4, **tools/runtime.py --compare** compares 0.0.3 and 0.0.4 raw
 images in dist. Both registered zero idle timer IRQs (5.000 s and 5.001 s).
 This is an emulator observation only. The previous 0.0.2 comparison is
 reproducible with the script at tag v0.0.3.

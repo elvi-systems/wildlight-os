@@ -1,0 +1,48 @@
+# Runtime · 0.0.3
+
+## Managed memory
+
+[pages.rs](../src/pages.rs) owns a page-aligned 64 KiB arena at physical
+0x20000..0x30000, between the boot payload and the stack. A linker assertion
+guards the lower boundary. First-fit allocation uses a 16-bit bitmap.
+Typed handles release contiguous 4 KiB pages on drop. There is no general
+heap, process isolation, physical RAM discovery or secure wiping.
+
+In the release build, the Wildlight FS cache and intent store hold 10 pages
+combined. The first runtime job reserves one extra page. All 16 jobs share
+that page. It is returned after the last completion or cancellation. The
+pool counters exclude code, stack, boot tables and devices.
+
+## Cooperative dispatch
+
+[Scheduler](../src/scheduler.rs) uses a fixed array ordered at dispatch by
+deadline then ID. Jobs are bounded kernel operations, not processes or threads.
+The disk audit yields after four of the 60 nonvolatile slots. It checks the
+active copy against the mounted image and never repairs or writes sectors.
+It is not an atomic snapshot or a check of both copies.
+
+The primary PIC enables PS/2 and UART input. With no scheduled work, IRQ0 is
+masked. STI followed by HLT sleeps between inputs. When jobs exist, the PIT
+is rearmed in one-shot mode in 50 ms increments, including for long waits.
+Requested delays are 50 to 3,600,000 ms, rounded up. A job joining a running
+interval waits one extra tick. Timings are approximate. Long console output,
+disk I/O or a paused VM can delay work. No wall-clock deadline guarantee.
+
+## Reproducing the comparison
+
+Run **python3 tools/runtime.py --compare** with both releases' original
+x86_64.img files under dist. QEMU 11.1.2 TCG, one vCPU, 16 MiB, IDE snapshot,
+serial console, no display. The script waits 300 ms after the prompt then
+counts delivered hardware INT 0x20 events in QEMU's interrupt trace.
+
+| Version | Idle window | Timer IRQs | Flat kernel bytes |
+|---|---:|---:|---:|
+| 0.0.2 | 5.002 s | 200 | 24,128 |
+| 0.0.3 | 5.000 s | 0 | 30,360 |
+
+This measures guest timer interrupts only. It does not quantify watts,
+battery life, host scheduling or all physical CPU wakeups.
+
+Validation also covered 15 unit tests, live scheduler saturation and reuse,
+PS/2 and serial input, five boot formats, cold restarts, damaged sectors,
+unrelated disk preservation and read/write of an existing 0.0.2 data image.

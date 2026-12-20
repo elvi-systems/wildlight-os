@@ -1,19 +1,20 @@
-## Afterglow · Wildlight FS v1
+## Stillness · Managed memory and cooperative scheduling
 
-Store confirmed notes, tasks, markers and editable profiles across restarts.
-Try **tree**, **write /user/identity.md elvi**, **yes**, then reboot and
-run **cat /user/identity.md**.
+Wildlight now sleeps between input interrupts when there is no scheduled work.
+QEMU delivered **0 vs 200 timer interrupts** over five idle seconds compared
+with v0.0.2. This is a VM measurement, not a battery benchmark.
 
-**Recommended** · Download the QCOW2 and boot a working copy on primary IDE.
-ISO boot requires the separate **data.img** for persistence. ISO alone uses
-RAM. The data volume is not bootable. Keep a backup and avoid personal data.
+* 30,360 byte flat Rust kernel. Sixteen 4 KiB managed pages.
+* One optional shared queue page for 16 jobs. Try **after 500 hello**,
+  **every 2000 ping**, **jobs**, **kill 2**, **mem** and **idle**.
+* **audit** checks the mounted data slots in cooperative slices.
+* 15 unit tests and five QEMU boot formats passed. Existing v1 data works.
 
-All five boot formats passed QEMU 11.1.2 tests with 16 MiB RAM, including
-process termination and restart. Tested volatile scratch, cancellation,
-single-copy recovery, double-copy failure and unrelated disk preservation.
-Seven Rust unit tests, PS/2 input and offline export also passed.
+Use the **QCOW2** for a new VM. For existing data, boot the **ISO** with
+a backup copy of your v0.0.2 disk as primary IDE master. ISO alone runs
+in RAM. The blank data.img is not bootable. Do not overwrite your files.
 
-Legacy x86-64 BIOS only. Plaintext, fixed directories, 16 intent slots,
-44 persistent text slots and four volatile scratch files. No AI model yet.
+x86-64 BIOS only. Jobs are volatile and timing is approximate. No ARM
+or Android support, isolation, encryption or model inference.
 
-[Guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.2/README.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.2/docs/TR.md) · [Disk format](https://github.com/Nec0ti/wildlight-os/blob/v0.0.2/docs/FS.md)
+[Results](https://github.com/Nec0ti/wildlight-os/blob/v0.0.3/docs/RUNTIME.md) · [Türkçe](https://github.com/Nec0ti/wildlight-os/blob/v0.0.3/docs/TR.md) · [Boot guide](https://github.com/Nec0ti/wildlight-os/blob/v0.0.3/README.md)

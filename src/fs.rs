@@ -173,6 +173,17 @@ impl Fs {
         self.blocked = false;
         Ok(())
     }
+    // Each cooperative slice compares four mounted sectors against the
+    // current in-memory version. Never inspect the volatile scratch slots.
+    pub fn check_group(&self, group: usize, read: impl Fn(u16) -> Option<Sector>) -> bool {
+        self.disk
+            && group < 15
+            && (4 * group..4 * group + 4).all(|i| {
+                let current = &self.slots[i];
+                let lba = START + 2 * i as u16 + (gen(current) % 2) as u16;
+                read(lba).as_ref() == Some(current)
+            })
+    }
     pub fn files(&self) -> impl Iterator<Item = &Sector> {
         self.slots.iter().filter(|s| !name(s).is_empty())
     }
@@ -278,6 +289,17 @@ fn entry_path(i: usize, task: bool) -> Path {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn audit_fails_on_mismatch() {
+        let mut fs = Fs::new();
+        fs.disk = true;
+        assert!(fs.check_group(14, |lba| {
+            assert!(lba < 376);
+            Some([0; 512])
+        }));
+        assert!(!fs.check_group(0, |_| Some([1; 512])));
+        assert!(!fs.check_group(1, |_| None));
+    }
     #[test]
     fn crc_vector() {
         assert_eq!(crc(b"123456789"), 0xcbf43926)

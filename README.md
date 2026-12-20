@@ -1,11 +1,11 @@
 # Wildlight OS
 
-**0.0.2 · Afterglow** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.2) | [Türkçe](docs/TR.md)
+**0.0.3 · Stillness** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.0.3) | [Türkçe](docs/TR.md)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research. It boots a
-24,128 byte flat kernel (license notices included) on x86-64 legacy BIOS.
-This release adds Wildlight FS v1, a fixed-directory text store with persistent
-notes, tasks, markers and editable Markdown profiles.
+30,360 byte flat kernel (license notices included) on x86-64 legacy BIOS.
+This release adds a page allocator, a cooperative scheduler and interrupt-driven
+idle. The v1 disk format is unchanged. [Measurements and design](docs/RUNTIME.md).
 
 ![Actual QEMU VGA frame from the ISO and IDE data disk test](docs/boot.png)
 
@@ -15,7 +15,7 @@ Use QEMU with 16 MiB RAM. Download the QCOW2 and **make a working copy once**.
 Start it with the second command on subsequent runs.
 
 ```sh
-cp -n wildlight-0.0.2-x86_64.qcow2 mine.qcow2
+cp -n wildlight-0.0.3-x86_64.qcow2 mine.qcow2
 qemu-system-x86_64 -m 16 -drive file=mine.qcow2,format=qcow2,if=ide,index=0
 ```
 
@@ -23,8 +23,8 @@ For the ISO, attach the separate **data.img** as primary IDE master.
 The ISO on its own uses RAM. Keep the same working disk across restarts.
 
 ```sh
-cp -n wildlight-0.0.2-data.img mine.img
-qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.2-x86_64.iso \
+cp -n wildlight-0.0.3-data.img mine.img
+qemu-system-x86_64 -m 16 -boot d -cdrom wildlight-0.0.3-x86_64.iso \
   -drive file=mine.img,format=raw,if=ide,index=0
 ```
 
@@ -45,6 +45,23 @@ Release checksums apply to pristine files only.
 Append `-display none -serial stdio` for COM1. Exit serial QEMU with Ctrl+A then X.
 VGA input supports basic US PS/2 keys. Use printable ASCII. No UEFI, ARM,
 Android or ESP32 target yet.
+
+## Runtime commands
+
+| Command | Effect |
+|---|---|
+| mem | Check allocated, peak and free pages in the managed pool |
+| idle | Inspect timer, serial and keyboard IRQ counts since boot |
+| after 500 hello | Print a one-shot message after about half a second |
+| every 2000 check | Print a message periodically |
+| jobs | List IDs, remaining delay and period |
+| kill 1 | Cancel job 1 |
+| audit | Compare mounted disk slots against RAM in 15 cooperative steps |
+
+The message is plain text. No shell commands are executed. These jobs run
+immediately on request and disappear on restart. A confirmed **task** remains
+a persistent to-do, separate from the scheduler. Use **kill** to cancel a
+runtime job and **cancel** to discard a pending file or intent operation.
 
 ## A first session
 
@@ -93,8 +110,8 @@ linker script. The build does not need a package registry.
 
 ```sh
 ./build.sh
-rustc --edition=2021 --test src/engine.rs -o build/unit && build/unit
-rustc --edition=2021 --test src/fs.rs -o build/fs && build/fs
+tools/units.sh
+python3 tools/runtime.py
 python3 tools/persistence.py
 python3 tools/smoke.py
 python3 tools/keyboard.py

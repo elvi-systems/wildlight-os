@@ -8,7 +8,7 @@ def seal(block):
 data=bytearray(512)
 data[:16]=b'WILDLIGHT-FS-01!'
 volume=seal(data)
-seed={16:('/system/config.json','{"version":"0.0.2"}'),
+seed={16:('/system/config.json','{"version":"0.0.3"}'),
       17:('/system/permissions.json','{"confirm":true}'),
       18:('/user/identity.md',''),19:('/user/preferences.md',''),
       20:('/user/habits.md',''),21:('/user/relationships.md','')}
@@ -20,7 +20,7 @@ for i in range(64):
         s[16:16+len(path)]=path.encode()
         s[80:80+len(value)]=value.encode()
         volume.extend(seal(s))
-for path in ('dist/wildlight-0.0.2-x86_64.img','dist/wildlight-0.0.2-data.img'):
+for path in ('dist/wildlight-0.0.3-x86_64.img','dist/wildlight-0.0.3-data.img'):
     with Path(path).open('r+b') as disk:
         disk.seek(255*512)
         disk.write(volume)

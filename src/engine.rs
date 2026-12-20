@@ -127,10 +127,10 @@ mod tests {
         assert!(m.propose("task ").is_err());
         assert!(m.propose(&format!("note {}", "a".repeat(97))).is_err());
         for _ in 0..LIMIT {
-            m.propose("note örnek").unwrap();
+            m.propose("note café").unwrap();
             assert!(m.commit());
         }
         assert!(m.propose("mark").is_err());
-        assert_eq!(m.list()[0].text(), "örnek");
+        assert_eq!(m.list()[0].text(), "café");
     }
 }

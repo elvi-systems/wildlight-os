@@ -27,6 +27,6 @@ The response carries request ID 7 and a proposed task. The bridge decides whethe
 | Keep data after shutdown | [Storage layout](FS.md) |
 | Reproduce the measurements | [Hardware budget](LIMITS.md) and [tests](TEST.md) |
 
-Read the [Turkish guide](TR.md) for an end-to-end walkthrough. Use test data only. This experimental kernel has a trusted console and unencrypted storage.
+Use test data only. This experimental kernel has a trusted console and unencrypted storage.
 
 ![Wildlight guest console running the user-mode and watchdog checks](boot.png)

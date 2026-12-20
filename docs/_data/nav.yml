@@ -3,7 +3,6 @@
     - [Overview, /]
     - [First boot, /BOOT.html]
     - [System requirements, /LIMITS.html]
-    - [Türkçe, /TR.html]
 - group: Build an agent
   links:
     - [Serial API, /API.html]

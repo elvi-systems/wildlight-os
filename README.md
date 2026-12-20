@@ -1,6 +1,6 @@
 # Wildlight OS
 
-**0.1.0 · Waypoint** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.1.0) | [Türkçe](docs/TR.md)
+**0.1.0 · Waypoint** | [Downloads](https://github.com/Nec0ti/wildlight-os/releases/tag/v0.1.0)
 
 Wildlight is a freestanding Rust OS from Elvi for local agent research.
 AArch64 QEMU virt and x86-64 legacy BIOS share the scheduler,

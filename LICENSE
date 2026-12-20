@@ -1,0 +1,86 @@
+Elvi Community License 1.0
+LicenseRef-Elvi-Community-1.0
+
+Purpose
+
+Knowledge grows when people can study, build, repair and share. A device
+should keep serving its owner after its vendor leaves. This paragraph explains
+the goals. The terms below define the permissions and obligations.
+
+1. Scope and definitions
+
+The Work is software, documentation or hardware design material whose rights
+holder applies this license. A Covered Version is the Work or a modification
+of it. Independently written programs that communicate through interfaces
+or are merely packaged with the Work remain independent.
+
+Source means the preferred editable form of a Covered Version, including
+scripts, interface definitions, build instructions and, for covered hardware
+designs, editable schematics, board layouts and mechanical files. It excludes
+ordinary general-purpose tools, third-party system components, private data
+and credentials.
+
+2. Freedom to use and build
+
+Each contributor grants everyone a worldwide, royalty-free, non-exclusive
+license under their copyright to use, study, copy, modify, translate, publish,
+distribute, build, repair and sell the Work and Covered Versions for any
+purpose, including commercial use. Private changes need not be published.
+No permission here limits rights you already have under applicable law.
+
+Each contributor also grants a worldwide, royalty-free patent license to
+make, have made, use, sell, offer for sale and import the Work under claims
+they control necessarily infringed by their contribution alone or combined
+with the Work as it stood when contributed.
+
+3. Sharing copies
+
+When you give another person a Covered Version, including in a device,
+keep attribution and license notices, include this license, identify your
+material changes and their dates, and license the Covered Version under
+these same terms. Recipients receive these grants directly from contributors.
+Do not impose further restrictions on these rights.
+
+Provide recipients with matching Source together with the copy or through
+a clearly identified, free download available for at least three years
+from your last distribution of that version. You may charge for products,
+distribution, support and services.
+
+4. Control and repair
+
+If you distribute a physical product with a Covered Version, provide its
+recipients the information and practical means needed to replace, modify,
+rebuild and reinstall that version, including a way to authorize their own
+builds if the product checks signatures. You need not disclose private
+signing keys. Supply available service information for covered parts,
+including disassembly instructions and connector specifications.
+
+Do not make existing local functions of a Covered Version dependent on
+your continued operation, a mandatory account, a paid subscription or a
+remote activation check. Optional network services may be sold separately.
+Allow users to export their locally stored personal content in a documented
+format. Require affirmative consent before transmitting that content to third
+parties. This license grants no rights in users' personal content.
+
+5. Names and other materials
+
+No trademark rights or endorsement are granted. You may accurately identify
+the origin of the Work. Materials separately licensed by others retain their
+own terms. This license does not grant rights a contributor lacks.
+
+6. Compliance and termination
+
+Rights under this license terminate automatically upon breach and are
+reinstated if you cure the breach within 30 days after first receiving notice
+of it. Compliant downstream recipients retain their rights. Except for
+termination under this section, the grants are irrevocable for the duration
+of the applicable rights. Later license versions do not apply automatically.
+
+7. Warranty and liability
+
+To the extent allowed by law, the Work is supplied as is, without warranty,
+including merchantability, fitness for a particular purpose or noninfringement.
+To that extent, contributors are not liable for claims or damages arising
+from its use or distribution. Mandatory consumer rights remain unaffected.
+
+Anyone may copy this license text verbatim and apply it to their own work.

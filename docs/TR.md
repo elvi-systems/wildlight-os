@@ -145,8 +145,7 @@ halt
 
 QEMU'yu kapatıp aynı diskle aç. `cat /user/identity.md` ve `ls` ile doğrula.
 `append` yeni satır ekler. `rm` dosya siler. `cancel` bekleyen işlemi iptal eder.
-`/tmp` her açılışta temizlenir. Kalıcı dosyalar [Linux üzerinde dışarı
-aktarılabilir](FS.md). Kabuk şimdilik ASCII kabul eder.
+`/tmp` her açılışta temizlenir. Kalıcı dosyalar [Linux üzerinde dışarı aktarılabilir](FS.md). Kabuk şimdilik ASCII kabul eder.
 
 [Elvi Community License 1.0](https://github.com/Nec0ti/wildlight-os/blob/main/LICENSE) ticari kullanıma izin verir.
 Dağıtılan değişikliklerin düzenlenebilir kaynağı aynı lisansla alıcıya
